@@ -1,0 +1,3 @@
+# Phase 0 dependencies
+# sounddevice includes PortAudio binaries in its Windows wheels.
+sounddevice==0.5.6
