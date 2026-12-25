@@ -1,83 +1,65 @@
-# DormWatch
+# DormMonitor｜宿舍環境狀態監測
 
-DormWatch 是一個低成本的宿舍環境狀態監測項目。目標是讓使用者在離開宿舍工作時，能遠端了解房間是否安靜，以及在取得同住者同意並具備合適感測器後，了解房間是否有人。
+**預設語言：繁體中文。本文同時提供完整英文版本。**
+**Default language: Traditional Chinese. A complete English version follows.**
 
-**項目原則：先用現有筆記本做零成本驗證，再決定是否購買硬件。**
+DormMonitor 是一個低成本、自行製作的宿舍環境狀態監測項目。目標是在離開宿舍工作時，透過手機了解房間是否安靜；若未來加入經同住者知情同意的適當存在感測器，再輔助判斷房間是否有人。
 
-## 目前已確定的方向
+**核心原則：先用現有 Windows 筆記本完成零成本驗證，再決定是否購買硬件。**
 
-- 開發平台：Windows 筆記本。
+## 中文文件
+
+### 已確定的方向
+
+- 平台：Windows 筆記本。
 - 第一個輸入設備：筆記本內置麥克風。
-- 第一階段完全不買硬件、不依賴雲端。
-- 麥克風音訊只在筆記本本機即時分析；不錄音、不保存原始音訊、不把音訊傳到網絡。
+- 第一階段不買硬件、不使用雲端、不需要網絡。
+- 麥克風音訊只在本機即時分析；不錄音、不保存原始音訊、不把音訊傳到網絡。
 - 不使用攝像頭或紅外攝像頭。
-- 噪音判斷與人體存在判斷是兩個獨立問題，不能把「安靜」直接等同於「宿舍沒有人」。
-- 只有在確認技術效果、取得同住者同意並確認校園網規則後，才加入額外感測器或雲端通知。
+- 聲音狀態與人體存在狀態是兩個獨立維度；安靜不代表宿舍沒有人。
+- 只有技術測試通過、同住者知情同意，並確認校園網規則後，才考慮額外感測器或雲端通知。
 
-## 項目狀態
+### 項目狀態
 
-**規劃完成，準備進入 Phase 0：麥克風可行性測試。**
+**規劃完成，準備進入 Phase 0：內置麥克風可行性測試。**
 
-目前尚未實作監測程序，也尚未選定雲端通知服務或人體感測硬件。
+目前尚未實作監測程序，也尚未選定雲端通知服務或人體存在感測硬件。
 
-## 分階段計畫
+### 開發階段
 
-### Phase 0 — 麥克風可行性測試（零成本）
+#### Phase 0 — 麥克風可行性測試（零成本）
 
 建立 Windows 本機測試程序：
 
 1. 列出可用音訊輸入設備，確認筆記本內置麥克風。
 2. 顯示即時音量、峰值、相對底噪與波形。
-3. 顯示頻譜，用來觀察固定頻率電流聲、風扇聲與人聲的差異。
-4. 測試正常說話、較遠的人聲、較大聲喊叫、風扇聲及安靜環境。
+3. 顯示頻譜，觀察固定頻率嗡聲、風扇聲與人聲的差異。
+4. 測試安靜環境、正常說話、預期距離的人聲及持續背景噪聲。
 5. 不保存或上傳任何音訊。
 
-輸出不是經校準的真實聲壓 dB，而是數碼音訊相對電平（例如 dBFS）。筆記本自動增益控制、麥克風位置及驅動程式都會影響數值。
+讀值使用數碼音訊相對電平（例如 dBFS），不是經校準的真實聲壓 dB SPL。Windows 自動增益控制、降噪、麥克風位置及驅動程式都會影響數值。
 
-### Phase 1 — 聲音狀態判斷
+#### Phase 1 — 聲音狀態判斷
 
-在 Phase 0 確認收音足夠後，再加入：
+只有在 Phase 0 確認收音足夠後才加入 RMS／峰值、頻譜特徵、語音活動檢測（VAD）、時間平滑與遲滯。VAD 只判斷片段是否「像語音」，不識別說話者或語音內容，也不能保證把人聲與所有電器噪聲準確分開。判斷不可靠時必須保留「未知」狀態。
 
-- RMS／峰值與短時間音量變化。
-- 頻譜特徵，用於發現穩定嗡聲或窄頻干擾。
-- 語音活動檢測（VAD），判斷片段是否像語音。
-- 時間平滑與遲滯，減少瞬間聲響造成的誤報。
+#### Phase 2 — 人體存在判斷（可選，先不購買）
 
-VAD 只能提供「像語音」的判斷，不會識別說話者，也不能保證把人聲與所有電器噪聲準確分開。最終狀態應保留「未知／不確定」。
+聲音無法可靠判斷房間是否有人。若後續確實需要存在狀態，先研究非成像感測器，例如 mmWave 毫米波存在感測器。PIR 紅外線人體感應器通常較便宜，但可能漏掉長時間坐著不動的人；mmWave 也需要現場測試。
 
-### Phase 2 — 人體存在判斷（可選，先不購買）
+**共享宿舍的任何存在感測或聲音監測，都必須透明告知同住者並取得同意。不得秘密安裝或用來識別、追蹤特定舍友。** 攝像頭不屬於本項目的預設方案。
 
-聲音無法可靠判斷房間是否有人。安靜的人可能仍在房間，無人的房間也可能有風扇或其他聲音。
+#### Phase 3 — 手機查看與通知
 
-若後續確實需要佔用狀態，先研究非成像感測器，例如 mmWave 毫米波存在感測器。PIR 紅外線人體感應器較便宜，但可能漏掉長時間坐著不動的人。mmWave 也不是零誤差，仍需現場測試。
+筆記本使用校園網、手機使用移動數據，兩者不在同一局域網。後期可評估設備各自主動連接外部 HTTPS 服務的雲端中轉方式。筆記本只上傳低頻率、低流量的狀態摘要；手機透過自己的移動網絡讀取狀態或接收通知。不需要手機熱點，不開放筆記本入站端口，不做端口映射、VPN 或內網穿透，也不傳送音訊或波形。
 
-**共享宿舍的任何存在感測或聲音監測，都必須透明告知同住者並取得同意。不得秘密安裝或用來識別、追蹤特定舍友。** 不把攝像頭列為本項目的預設方案。
+雲端服務尚未選定。實作前必須先確認校園網規定、服務可達性、服務條款及資料保存政策。普通 HTTPS 出站連線不代表自動獲得校方許可。
 
-### Phase 3 — 手機查看與通知
+#### Phase 4 — 儀表板與自啟動
 
-因筆記本使用校園網、手機使用移動數據，兩者不在同一局域網，計畫採用「設備各自主動連接外部 HTTPS 服務」的雲端中轉方式：
+後續可能加入手機友好的狀態頁面、最近更新時間、設備連線狀態、聲音狀態、（如有獲准的存在感測器）獨立存在狀態，以及 Windows 登入後自動啟動。
 
-- 筆記本只上傳低頻率、低流量的狀態摘要。
-- 手機透過移動網絡讀取狀態或接收通知。
-- 不需要把手機流量分享給筆記本，也不需要兩台設備接入同一 Wi-Fi。
-- 不開放筆記本入站端口，不做端口映射、VPN 或內網穿透。
-- 不傳送音訊、波形或可識別個人的內容。
-
-雲端服務尚未選定。實作前必須先確認學校校園網規定、服務可達性、服務條款及資料保存政策。普通 HTTPS 出站連線不代表自動獲得校方許可。
-
-### Phase 4 — 儀表板與自啟動
-
-後續可能加入：
-
-- 手機友好的狀態頁面。
-- 最近更新時間與連線狀態。
-- 「安靜」、「可能有人聲」、「非語音噪聲」、「未知」等聲音狀態。
-- 若有經同意部署的存在感測器，再獨立顯示「有人／未檢測到人／未知」。
-- Windows 登入後自動啟動、斷線重試與日誌。
-
-## 狀態定義
-
-聲音狀態與人體存在狀態分開顯示：
+### 狀態定義
 
 | 維度 | 狀態 | 含義 |
 |---|---|---|
@@ -89,29 +71,27 @@ VAD 只能提供「像語音」的判斷，不會識別說話者，也不能保�
 | 存在 | No presence detected | 感測器目前未檢測到人，不等於百分之百無人 |
 | 存在 | Unknown | 尚未安裝感測器、感測器離線或結果不可靠 |
 
-在沒有存在感測器時，系統不得顯示「確定空宿舍」。
+沒有存在感測器時，系統不得顯示「確定空宿舍」。
 
-## 預期技術選型
-
-先保持精簡，Phase 0 才決定實際依賴：
+### 預期技術選型
 
 - Python：Windows 本機程序。
 - sounddevice / PortAudio：讀取麥克風輸入。
 - NumPy：音訊數值與 RMS 計算。
 - SciPy：需要時作頻譜分析。
 - WebRTC VAD：Phase 1 評估語音活動檢測。
-- 本機 Web UI：在核心功能穩定後再選擇輕量方案。
+- 本機 Web UI：核心功能穩定後再選擇輕量方案。
 
-不在第一階段引入資料庫、Docker、雲端伺服器或外接硬件。
+第一階段不引入資料庫、Docker、雲端伺服器或外接硬件。
 
-## 預算原則
+### 預算原則
 
 - Phase 0、Phase 1：目標成本 0 元。
 - 只有測試證明內置麥克風不足，才評估廉價 USB 麥克風。
 - 只有聲音狀態無法滿足需求，且同住者同意後，才評估存在感測器。
 - 雲端服務優先評估免費方案，但不假設免費服務永久可用。
 
-## 安全與隱私底線
+### 隱私與網絡底線
 
 1. 不錄製、不保存、不上傳原始音訊。
 2. 不進行語音轉文字、說話者識別或個人追蹤。
@@ -120,8 +100,100 @@ VAD 只能提供「像語音」的判斷，不會識別說話者，也不能保�
 5. 不在程式碼庫提交 API Token、密碼或個人憑證。
 6. 校園網規則未確認前，不部署雲端同步或任何穿透方案。
 
-## 文件
+### 文件
 
 - [系統架構與技術細節](docs/ARCHITECTURE.md)
 - [開發路線與驗收標準](docs/ROADMAP.md)
 - [隱私與網絡設計決策](docs/PRIVACY-NETWORK.md)
+
+---
+
+## English Documentation
+
+DormMonitor is a low-cost, do-it-yourself dormitory environment monitoring project. Its goal is to let the user check whether the room is quiet while working elsewhere. A separate occupancy signal may be added later through an appropriate sensor, transparently deployed with the consent of housemates.
+
+**Core principle: validate the idea with the existing Windows laptop at zero cost before buying hardware.**
+
+### Confirmed decisions
+
+- Platform: Windows laptop.
+- First input device: the laptop's built-in microphone.
+- Phase 0 requires no hardware purchases, cloud services, or network access.
+- Audio is analyzed locally in real time. Raw audio is not recorded, stored, or transmitted.
+- No camera or infrared camera is planned.
+- Audio state and human-presence state are separate dimensions. A quiet room does not prove that the room is empty.
+- Additional sensors or cloud notifications will only be considered after technical validation, informed consent from housemates, and a review of campus network rules.
+
+### Project status
+
+**Planning is complete. The next step is Phase 0: built-in microphone feasibility testing.**
+
+No monitoring application has been implemented yet. No cloud notification provider or occupancy sensor has been selected.
+
+### Development phases
+
+#### Phase 0 — Microphone feasibility test (zero cost)
+
+Build a local Windows diagnostic tool that lists available audio input devices, identifies the built-in microphone, displays live level/peak/noise floor/waveform/spectrum, and tests silence, normal speech, speech at the expected distance, and continuous background noise. It must not save or upload audio.
+
+Measurements will use digital relative levels such as dBFS, not calibrated sound-pressure level (dB SPL). Windows automatic gain control, noise suppression, microphone placement, and drivers can affect readings.
+
+#### Phase 1 — Audio-state classification
+
+Only after Phase 0 confirms adequate capture, add RMS/peak levels, spectral features, Voice Activity Detection (VAD), temporal smoothing, and hysteresis. VAD estimates whether a segment resembles speech; it does not identify speakers or understand speech content. Unreliable results must remain unknown.
+
+#### Phase 2 — Human-presence detection (optional; no purchase yet)
+
+Audio alone cannot reliably determine whether a room is occupied. If occupancy information is still needed, investigate non-imaging sensors such as mmWave presence sensors. PIR infrared motion sensors are generally cheaper but may miss someone sitting still for a long time. mmWave also needs real-room testing.
+
+**Any audio or presence sensing in a shared dormitory must be disclosed to housemates and used only with their consent. It must not be hidden or used to identify or track a particular roommate.** Cameras are not part of the default design.
+
+#### Phase 3 — Phone access and notifications
+
+The laptop uses the campus network while the phone uses mobile data, so they are not on the same local network. A later option is a cloud relay where each device independently makes outbound HTTPS requests. The laptop uploads only small, infrequent status summaries; the phone reads the status or receives notifications over its own mobile connection. No phone hotspot, inbound laptop port, port forwarding, VPN, or tunneling is required. Audio and waveforms are never transmitted.
+
+No cloud provider has been selected. Before implementation, campus network rules, service reachability, terms, and data-retention policies must be checked. Ordinary outbound HTTPS does not automatically mean campus approval.
+
+#### Phase 4 — Dashboard and startup
+
+Potential later features include a mobile-friendly status page, last-update time, device connection status, audio state, a separate occupancy state if an approved sensor is installed, and Windows startup.
+
+### State definitions
+
+| Dimension | State | Meaning |
+|---|---|---|
+| Audio | Quiet | Relatively quiet under the current calibration |
+| Audio | Speech likely | VAD estimates that the segment may contain speech |
+| Audio | Non-speech noise | Audible activity that does not resemble speech |
+| Audio | Unknown | Device unavailable or result unreliable |
+| Occupancy | Occupied | The presence sensor detected a person |
+| Occupancy | No presence detected | The sensor did not detect a person; this is not proof of an empty room |
+| Occupancy | Unknown | No sensor installed, sensor offline, or unreliable result |
+
+Without an occupancy sensor, the application must never claim that the dormitory is definitely empty.
+
+### Planned technology
+
+Python, sounddevice / PortAudio, NumPy, optional SciPy, WebRTC VAD for Phase 1, and a lightweight local web UI after the core is stable. No database, Docker, cloud server, or external hardware is introduced in Phase 0.
+
+### Budget principles
+
+- Target cost for Phases 0 and 1: zero.
+- Consider an inexpensive USB microphone only if testing proves the built-in microphone is inadequate.
+- Consider an occupancy sensor only if audio state is insufficient and housemates consent.
+- Prefer free cloud tiers later, without assuming that free services will remain free or available forever.
+
+### Privacy and network boundaries
+
+Never record, store, or upload raw audio; do not transcribe speech, identify speakers, or track people; disclose sensing and obtain consent before deployment in shared space; send only necessary status summaries over HTTPS; never commit secrets to Git; and do not enable cloud sync or tunneling before campus network rules are confirmed.
+
+### Documentation
+
+- [System architecture and technical details](docs/ARCHITECTURE.md)
+- [Development roadmap and acceptance criteria](docs/ROADMAP.md)
+- [Privacy and network decisions](docs/PRIVACY-NETWORK.md)
+
+---
+
+**Repository note / 倉庫名稱說明：** The project name is **DormMonitor**. The existing GitHub repository URL remains **danvric/dorm-monitor**; the project branding and documentation are updated, but the repository slug itself has not been renamed.  
+**項目名稱為 DormMonitor。現有 GitHub 倉庫網址仍是 danvric/dorm-monitor；本次更新項目品牌和文件，不更改倉庫 slug。**
