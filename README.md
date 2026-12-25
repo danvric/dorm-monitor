@@ -21,9 +21,9 @@ DormMonitor 是一個低成本、自行製作的宿舍環境狀態監測項目�
 
 ### 項目狀態
 
-**規劃完成，準備進入 Phase 0：內置麥克風可行性測試。**
+**Phase 0 第一版已提交，等待在 Windows 筆記本上實測。**
 
-目前尚未實作監測程序，也尚未選定雲端通知服務或人體存在感測硬件。
+已提供內置麥克風診斷窗口、即時 RMS／Peak、波形、FFT 頻譜及程序 CPU／RAM 讀值。尚未加入 VAD、機器學習分類、人體存在感測或雲端同步。
 
 ### 開發階段
 
@@ -104,6 +104,7 @@ DormMonitor 是一個低成本、自行製作的宿舍環境狀態監測項目�
 
 - [系統架構與技術細節](docs/ARCHITECTURE.md)
 - [開發路線與驗收標準](docs/ROADMAP.md)
+- [Phase 0 測試指南](docs/PHASE0-TESTING.md)
 - [隱私與網絡設計決策](docs/PRIVACY-NETWORK.md)
 
 ---
@@ -126,9 +127,9 @@ DormMonitor is a low-cost, do-it-yourself dormitory environment monitoring proje
 
 ### Project status
 
-**Planning is complete. The next step is Phase 0: built-in microphone feasibility testing.**
+**The first Phase 0 prototype has been committed and is awaiting a real test on the Windows laptop.**
 
-No monitoring application has been implemented yet. No cloud notification provider or occupancy sensor has been selected.
+It provides a built-in microphone diagnostic window, live RMS/peak levels, waveform, FFT spectrum, and process CPU/RAM readings. VAD, machine-learning classification, occupancy sensing, and cloud sync have not been added.
 
 ### Development phases
 
@@ -191,6 +192,7 @@ Never record, store, or upload raw audio; do not transcribe speech, identify spe
 
 - [System architecture and technical details](docs/ARCHITECTURE.md)
 - [Development roadmap and acceptance criteria](docs/ROADMAP.md)
+- [Phase 0 testing guide](docs/PHASE0-TESTING.md)
 - [Privacy and network decisions](docs/PRIVACY-NETWORK.md)
 
 ---
