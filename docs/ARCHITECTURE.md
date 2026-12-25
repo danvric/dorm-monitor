@@ -1,73 +1,69 @@
-# 系統架構
+# 系統架構 / System Architecture
+
+**繁體中文優先。English version follows the Chinese documentation.**
+
+## 中文
 
 ## 1. 系統目標
 
-DormWatch 要回答兩個不同問題：
+DormMonitor 分別回答兩個問題：
 
-1. **現在環境吵不吵？** 由麥克風在本機分析聲音特徵。
-2. **房間是否有人？** 只有在加入合適的存在感測器後才能作有限度判斷。
+1. **環境現在是否吵鬧？** 由筆記本麥克風在本機分析聲音特徵。
+2. **房間是否有人？** 只有在加入合適的存在感測器後，才能作有限度判斷。
 
-這兩個維度不可混為一談。聲音只作為環境噪音狀態，不作為可靠的人體存在證據。
+兩個維度不可混為一談。聲音只作為環境狀態資訊，不是可靠的人體存在證據。
 
 ## 2. 分階段架構
 
 ### A. 零成本本機原型
 
-```text
-Windows 筆記本
-┌─────────────────────────────────────────────┐
-│  內置麥克風                                  │
-│      │                                      │
-│      ▼                                      │
-│  音訊輸入（短暫記憶體緩衝）                  │
-│      │                                      │
-│      ├── RMS / Peak                          │
-│      ├── 頻譜特徵                            │
-│      └──（Phase 1）VAD                       │
-│              │                              │
-│              ▼                              │
-│        本機狀態判斷                          │
-│              │                              │
-│              ▼                              │
-│        終端 / 本機測試介面                    │
-└─────────────────────────────────────────────┘
-             不連網、不保存音訊
-```
+    Windows 筆記本
+    ┌─────────────────────────────────────────────┐
+    │  內置麥克風                                  │
+    │      │                                      │
+    │      ▼                                      │
+    │  音訊輸入（短暫記憶體緩衝）                  │
+    │      │                                      │
+    │      ├── RMS / Peak                          │
+    │      ├── 頻譜特徵                            │
+    │      └──（Phase 1）VAD                       │
+    │              │                              │
+    │              ▼                              │
+    │        本機狀態判斷                          │
+    │              │                              │
+    │              ▼                              │
+    │        終端 / 本機測試介面                    │
+    └─────────────────────────────────────────────┘
+                 不連網、不保存音訊
 
-Phase 0 不建立伺服器、不建立帳戶、不連外部 API。目的只是確認內置麥克風的有效距離、底噪與動態範圍。
+Phase 0 不建立伺服器、不建立帳戶、不呼叫外部 API。目的只是確認內置麥克風的有效距離、底噪與動態範圍。
 
 ### B. 加入存在感測器（可選）
 
-```text
-經同住者同意的非成像存在感測器
-              │
-              ▼
-        Occupancy Adapter
-              │
-              ▼
-        occupied / no-presence / unknown
-```
+    經同住者同意的非成像存在感測器
+                  │
+                  ▼
+            Occupancy Adapter
+                  │
+                  ▼
+            occupied / no_presence / unknown
 
-候選方向是 mmWave 存在感測模組。選型前需確認供電、介面（USB/UART/GPIO）、檢測範圍、牆體穿透特性、韌體及價格。不可假定所有模組都能直接接入筆記本。
+候選方向是 mmWave 存在感測模組。選型前需確認供電、介面（USB/UART/GPIO）、檢測範圍、牆體穿透特性、韌體及價格，不可假定所有模組都能直接接入筆記本。
 
 PIR 可作低價比較方案，但對長時間靜坐的人可能沒有持續觸發。若測試中不能可靠判斷有人，應回報 unknown，而不是自行推斷為空房。
 
-### C. 跨網絡狀態同步（後期）
+### C. 跨網絡狀態同步（後期、可選）
 
-```text
-筆記本（校園網）
-  └─ 產生最小化狀態摘要
-        └─ 主動 HTTPS 出站
-              ▼
-        外部狀態／通知服務
-              ▲
-        手機主動 HTTPS 請求
-  └─ 手機（移動數據）
-```
+    筆記本（校園網）
+      └─ 產生最小化狀態摘要
+            └─ 主動 HTTPS 出站
+                  ▼
+            外部狀態／通知服務
+                  ▲
+            手機主動 HTTPS 請求
+      └─ 手機（移動數據）
 
-這不是流量轉移、熱點共享或網絡橋接。兩端各自使用自己的網絡，透過外部服務交換少量狀態資料。
-
-雲端同步必須是可選模組。核心本機監測不能依賴互聯網才能工作。
+這不是流量轉移、熱點共享或網絡橋接。兩端各自使用自己的網絡，透過外部服務交換少量狀態資料。雲端同步必須是可選模組；核心本機監測不能依賴互聯網才能工作。
 
 ## 3. 音訊分析流程
 
@@ -82,11 +78,9 @@ PIR 可作低價比較方案，但對長時間靜坐的人可能沒有持續觸�
 
 計算 RMS 與 peak，並可轉成 dBFS：
 
-`dBFS = 20 \log_{10}(RMS + \epsilon)`
+    dBFS = 20 × log10(RMS + ε)
 
-這是數碼訊號相對滿刻度的電平，不是校準後的 dB SPL。Windows 麥克風增益、自動增益控制（AGC）、降噪、麥克風距離和方向都可能改變結果。
-
-因此閾值必須透過現場測試校準，不硬編碼「40 dB 就安靜」這類絕對標準。
+這是數碼訊號相對滿刻度的電平，不是校準後的 dB SPL。Windows 麥克風增益、自動增益控制（AGC）、降噪、麥克風距離和方向都可能改變結果。因此閾值必須透過現場測試校準，不硬編碼「40 dB 就安靜」這類絕對標準。
 
 ### 3.3 頻譜特徵
 
@@ -102,11 +96,7 @@ PIR 可作低價比較方案，但對長時間靜坐的人可能沒有持續觸�
 
 Phase 1 評估 WebRTC VAD。VAD 用於判斷音訊片段是否「像語音」，而不是辨認內容或說話者。
 
-預期輸出：
-- quiet
-- speech_likely
-- non_speech_noise
-- unknown
+預期輸出：quiet、speech_likely、non_speech_noise、unknown。
 
 不應將 speech_likely 直接解讀成「舍友在玩遊戲」；電視、影片、其他房間聲音或部分非語音聲響都可能造成誤判。
 
@@ -120,53 +110,47 @@ Phase 1 評估 WebRTC VAD。VAD 用於判斷音訊片段是否「像語音」，
 
 ## 4. 狀態資料模型
 
-建議內部狀態結構：
+建議內部狀態欄位：
 
-```json
-{
-  "timestamp": "ISO-8601",
-  "audio_state": "quiet | speech_likely | non_speech_noise | unknown",
-  "level_dbfs": -42.5,
-  "peak_dbfs": -18.2,
-  "vad_active": false,
-  "occupancy_state": "occupied | no_presence | unknown",
-  "device_online": true
-}
-```
+| 欄位 | 用途 |
+|---|---|
+| timestamp | 狀態產生時間 |
+| audio_state | quiet / speech_likely / non_speech_noise / unknown |
+| level_dbfs | 相對音量 |
+| peak_dbfs | 短時峰值 |
+| vad_active | VAD 是否判定為語音活動 |
+| occupancy_state | occupied / no_presence / unknown |
+| device_online | 設備是否正常運行 |
 
-這只是狀態資料示意。正式版本只保留真正需要的欄位；若不需要歷史分析，就不長期保存時間序列。
-
-雲端若啟用，只傳送精簡狀態，不傳送原始波形、音訊片段、語音內容或說話者資訊。
+這是狀態資料示意。正式版本只保留真正需要的欄位；若不需要歷史分析，就不長期保存時間序列。雲端若啟用，只傳送精簡狀態，不傳送原始波形、音訊片段、語音內容或說話者資訊。
 
 ## 5. 建議程式結構
 
 第一版完成後，目標目錄可以整理為：
 
-```text
-dorm-monitor/
-├── README.md
-├── docs/
-│   ├── ARCHITECTURE.md
-│   ├── ROADMAP.md
-│   └── PRIVACY-NETWORK.md
-├── src/
-│   └── dormwatch/
-│       ├── audio/
-│       │   ├── device.py
-│       │   ├── capture.py
-│       │   ├── features.py
-│       │   └── vad.py
-│       ├── occupancy/
-│       │   └── base.py
-│       ├── status/
-│       │   └── engine.py
-│       └── app.py
-├── tests/
-├── requirements.txt
-└── .gitignore
-```
+    dorm-monitor/
+    ├── README.md
+    ├── docs/
+    │   ├── ARCHITECTURE.md
+    │   ├── ROADMAP.md
+    │   └── PRIVACY-NETWORK.md
+    ├── src/
+    │   └── dormmonitor/
+    │       ├── audio/
+    │       │   ├── device.py
+    │       │   ├── capture.py
+    │       │   ├── features.py
+    │       │   └── vad.py
+    │       ├── occupancy/
+    │       │   └── base.py
+    │       ├── status/
+    │       │   └── engine.py
+    │       └── app.py
+    ├── tests/
+    ├── requirements.txt
+    └── .gitignore
 
-這是預期結構，不代表這些程式檔案已經建立。早期原型可以先用少量檔案，避免過早拆分。
+這是預期結構，不代表這些程式檔案已經建立。早期原型可以先用少量檔案，避免過早拆分。GitHub 倉庫路徑目前仍是 dorm-monitor，Python 套件名稱規劃為 dormmonitor。
 
 ## 6. 可靠性原則
 
@@ -175,3 +159,163 @@ dorm-monitor/
 - 雲端中斷時，本機監測仍需正常執行。
 - 通知應有冷卻時間，避免連續轟炸手機。
 - 狀態頁面必須顯示最後更新時間，避免把舊狀態誤認為即時狀態。
+
+---
+
+## English
+
+## 1. System goals
+
+DormMonitor addresses two separate questions:
+
+1. **Is the environment noisy right now?** The laptop microphone analyzes audio features locally.
+2. **Is anyone in the room?** This can only be estimated, with limitations, after an appropriate presence sensor is added.
+
+These dimensions must remain separate. Audio is an environmental signal, not reliable proof of human presence.
+
+## 2. Phased architecture
+
+### A. Zero-cost local prototype
+
+    Windows laptop
+    ┌─────────────────────────────────────────────┐
+    │  Built-in microphone                         │
+    │      │                                      │
+    │      ▼                                      │
+    │  Audio input (short in-memory buffer)        │
+    │      │                                      │
+    │      ├── RMS / Peak                          │
+    │      ├── Spectral features                   │
+    │      └── (Phase 1) VAD                       │
+    │              │                              │
+    │              ▼                              │
+    │        Local state engine                    │
+    │              │                              │
+    │              ▼                              │
+    │        Terminal / local diagnostic UI        │
+    └─────────────────────────────────────────────┘
+                 Offline; no audio storage
+
+Phase 0 creates no server or account and makes no external API calls. It only validates the built-in microphone's useful range, noise floor, and dynamic range.
+
+### B. Optional presence sensor
+
+    Non-imaging presence sensor (with housemate consent)
+                  │
+                  ▼
+            Occupancy Adapter
+                  │
+                  ▼
+            occupied / no_presence / unknown
+
+A mmWave presence module is a candidate. Before selecting one, verify its power requirements, interface (USB/UART/GPIO), detection range, wall interaction, firmware, and price. Do not assume every module can connect directly to a laptop.
+
+PIR may be a cheaper comparison, but it may not continuously detect someone who remains still. If presence cannot be determined reliably, report unknown rather than inferring an empty room.
+
+### C. Cross-network status sync (optional, later)
+
+    Laptop (campus network)
+      └─ Create a minimal status summary
+            └─ Outbound HTTPS request
+                  ▼
+            External status / notification service
+                  ▲
+            Phone outbound HTTPS request
+      └─ Phone (mobile data)
+
+This is not traffic forwarding, hotspot sharing, or network bridging. Each device uses its own network and exchanges small status data through an external service. Cloud sync must remain optional; local monitoring must work without the internet.
+
+## 3. Audio-analysis pipeline
+
+### 3.1 Input and buffering
+
+- Let the user explicitly select the built-in microphone.
+- Read short audio blocks and process them in memory.
+- Never write raw audio to files, databases, logs, or network requests.
+- If the device disconnects, permission is denied, or the stream overflows, set the state to unknown and show an error.
+
+### 3.2 Level features
+
+Calculate RMS and peak, optionally converting RMS to dBFS:
+
+    dBFS = 20 × log10(RMS + ε)
+
+This is a digital level relative to full scale, not calibrated dB SPL. Windows microphone gain, automatic gain control (AGC), noise suppression, microphone distance, and orientation can all affect the result. Thresholds must therefore be calibrated in the actual room; do not hard-code absolute claims such as “40 dB means quiet.”
+
+### 3.3 Spectral features
+
+Use FFT to inspect frequency-energy distribution. It may help identify:
+
+- Stable narrow-band hum or electrical interference.
+- Continuous background noise such as a fan.
+- The changing, non-stationary spectrum often associated with speech.
+
+A spectrum provides clues; it cannot reliably identify the source on its own.
+
+### 3.4 Voice Activity Detection
+
+Evaluate WebRTC VAD in Phase 1. VAD estimates whether an audio segment resembles speech; it does not recognize content or speakers.
+
+Expected outputs: quiet, speech_likely, non_speech_noise, and unknown.
+
+Do not interpret speech_likely as proof that a roommate is gaming or shouting. TV, videos, sounds from another room, and some non-speech sounds may cause false positives.
+
+### 3.5 False-positive reduction
+
+- Calculate features over short windows.
+- Use consecutive windows and temporal hysteresis so one impact does not trigger an alert.
+- Distinguish device failure from a quiet environment.
+- Provide threshold calibration.
+- Preserve the unknown state instead of guessing when data is missing.
+
+## 4. State data model
+
+Suggested internal fields:
+
+| Field | Purpose |
+|---|---|
+| timestamp | Time when the state was generated |
+| audio_state | quiet / speech_likely / non_speech_noise / unknown |
+| level_dbfs | Relative audio level |
+| peak_dbfs | Short-term peak |
+| vad_active | Whether VAD detects speech activity |
+| occupancy_state | occupied / no_presence / unknown |
+| device_online | Whether the device is operating |
+
+This is illustrative only. The production version should retain only fields that are genuinely needed. If historical analysis is unnecessary, do not persist a time series. If cloud sync is enabled, send only compact state data—never raw waveforms, audio segments, speech content, or speaker information.
+
+## 5. Proposed source layout
+
+After the first prototype, the project may use this structure:
+
+    dorm-monitor/
+    ├── README.md
+    ├── docs/
+    │   ├── ARCHITECTURE.md
+    │   ├── ROADMAP.md
+    │   └── PRIVACY-NETWORK.md
+    ├── src/
+    │   └── dormmonitor/
+    │       ├── audio/
+    │       │   ├── device.py
+    │       │   ├── capture.py
+    │       │   ├── features.py
+    │       │   └── vad.py
+    │       ├── occupancy/
+    │       │   └── base.py
+    │       ├── status/
+    │       │   └── engine.py
+    │       └── app.py
+    ├── tests/
+    ├── requirements.txt
+    └── .gitignore
+
+This is a proposed layout; these source files have not been created yet. Keep the early prototype small rather than splitting it prematurely. The GitHub repository path remains dorm-monitor; the planned Python package name is dormmonitor.
+
+## 6. Reliability principles
+
+- Never report quiet when the microphone is unavailable.
+- Set occupancy to unknown when no presence sensor is installed.
+- Local monitoring must continue when cloud services are unavailable.
+- Notifications need a cooldown to avoid repeated alerts.
+- The status page must show the last update time so stale data is not mistaken for live data.
