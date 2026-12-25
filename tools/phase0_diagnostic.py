@@ -637,23 +637,24 @@ class DormMonitorApp:
         speech_peak = f"{self._speech_sample['peak_dbfs']:.1f} dBFS" if self._speech_sample else "未記錄"
         cpu = f"{self._last_cpu:.1f}%" if self._last_cpu is not None else "不可用"
         memory = f"{self._last_memory:.1f} MB" if self._last_memory is not None else "不可用"
+        sample_rate_text = f"{self.monitor.sample_rate:,} Hz" if self.monitor.sample_rate else "未啟動"
         report = (
-            "DormMonitor Phase 0 測試回報\\n\\n"
-            f"Python 版本：{sys.version.split()[0]}\\n"
-            f"麥克風設備名稱：{self._selected_device_name or '尚未選擇'}\\n"
-            f"取樣率：{self.monitor.sample_rate:,} Hz" if self.monitor.sample_rate else "取樣率：未啟動"
+            "DormMonitor Phase 0 測試回報\n\n"
+            f"Python 版本：{sys.version.split()[0]}\n"
+            f"麥克風設備名稱：{self._selected_device_name or '尚未選擇'}\n"
+            f"取樣率：{sample_rate_text}"
         )
         report += (
-            f"\\n\\n安靜時 RMS：{quiet_rms}\\n安靜時 Peak：{quiet_peak}"
-            f"\\n正常說話時 RMS：{speech_rms}\\n正常說話時 Peak：{speech_peak}"
-            f"\\n\\n目前 RMS：{metrics['dbfs']:.1f} dBFS\\n目前 Peak：{metrics['peak_dbfs']:.1f} dBFS"
-            f"\\n監測時間：{elapsed // 60:02d}:{elapsed % 60:02d}"
-            f"\\n程序 CPU：{cpu}\\n程序 RAM：{memory}"
-            f"\\n丟棄音訊區塊數：{dropped}"
-            f"\\n筆記本風扇變化：請自行填寫（沒有變化／稍微變大／明顯變大）"
-            f"\\n波形與頻譜觀察：請自行填寫"
-            f"\\n錯誤訊息：{self.monitor.callback_warning or '無'}"
-            "\\n\\n補充："
+            f"\n\n安靜時 RMS：{quiet_rms}\n安靜時 Peak：{quiet_peak}"
+            f"\n正常說話時 RMS：{speech_rms}\n正常說話時 Peak：{speech_peak}"
+            f"\n\n目前 RMS：{metrics['dbfs']:.1f} dBFS\n目前 Peak：{metrics['peak_dbfs']:.1f} dBFS"
+            f"\n監測時間：{elapsed // 60:02d}:{elapsed % 60:02d}"
+            f"\n程序 CPU：{cpu}\n程序 RAM：{memory}"
+            f"\n丟棄音訊區塊數：{dropped}"
+            f"\n筆記本風扇變化：請自行填寫（沒有變化／稍微變大／明顯變大）"
+            f"\n波形與頻譜觀察：請自行填寫"
+            f"\n錯誤訊息：{self.monitor.callback_warning or '無'}"
+            "\n\n補充："
         )
         self.root.clipboard_clear()
         self.root.clipboard_append(report)
