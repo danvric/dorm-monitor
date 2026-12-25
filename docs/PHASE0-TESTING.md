@@ -37,6 +37,9 @@ cd dorm-monitor
 - 在「輸入設備」下拉框選擇筆記本內置麥克風。
 - 優先選擇名稱包含 Microphone、Internal Mic 或筆記本音訊裝置的項目。
 - 按「開始監測」。
+- 房間安靜時，保持約 20–30 秒，再按「記錄安靜基線」。
+- 正常音量說話約 20–30 秒，再按「記錄正常說話」。按鈕會記下當下的 RMS / Peak 讀值。
+- 測試完成後按「複製測試報告」，程式會把設備、取樣率、兩組讀值、CPU、RAM、監測時間及錯誤狀態整理好並複製到剪貼簿。直接回到 ChatGPT 貼上即可。
 - 不需要開始錄音；程序只在記憶體中處理短音訊區塊。
 
 ### 4. 做四組測試
@@ -135,6 +138,9 @@ If Windows displays a microphone privacy prompt, allow desktop apps to use the m
 - Select the laptop's built-in microphone from the input-device list.
 - Prefer an entry named Microphone, Internal Mic, or the laptop's audio device.
 - Click **Start Monitoring**.
+- In a quiet room, wait 20–30 seconds and click **Record Quiet Baseline**.
+- Speak at a normal volume for 20–30 seconds, then click **Record Normal Speech**. Each button captures the current RMS / peak reading.
+- When finished, click **Copy Test Report**. The app copies the device, sample rate, recorded readings, CPU, RAM, elapsed time, and error status to the clipboard. Paste it into ChatGPT.
 - This is not an audio recorder. Short audio blocks are processed in memory only.
 
 ### 4. Run four tests
