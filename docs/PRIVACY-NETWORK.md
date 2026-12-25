@@ -1,10 +1,14 @@
-# 隱私、同住者同意與網絡設計決策
+# 隱私與網絡設計決策 / Privacy and Network Decisions
+
+**繁體中文優先。English version follows the Chinese documentation.**
+
+## 中文
 
 ## 1. 隱私原則
 
-DormWatch 的目的，是幫助使用者了解宿舍環境是否適合工作，不是監視或識別舍友。
+DormMonitor 的目的是幫助使用者了解宿舍環境是否適合工作，不是監視或識別舍友。
 
-共享宿舍是他人也生活其中的空間。即使程式不保存錄音，麥克風即時分析仍然屬於環境感測。部署前必須清楚告知同住者監測內容、感測器位置、處理方式與用途，並取得同意；若有人反對，不在共享空間部署該感測器。
+共享宿舍是他人也生活其中的空間。即使程式不保存錄音，麥克風即時分析仍然屬於環境感測。部署前必須清楚告知同住者監測內容、感測器位置、處理方式與用途，並取得同意；若有人反對，不應在共享空間部署該感測器。
 
 ## 2. 明確禁止的功能
 
@@ -25,7 +29,7 @@ DormWatch 的目的，是幫助使用者了解宿舍環境是否適合工作，�
 4. 原始音訊立即丟棄，不寫入檔案、不放入日誌。
 5. 若未來啟用雲端，只傳送必要的分類狀態與時間戳。
 
-任何測試若需要錄製樣本，必須另行取得涉及人員的明確同意，並設置清楚的保存和刪除期限。預設測試不錄音。
+預設測試不錄音。任何例外測試若需要錄製樣本，必須另行取得涉及人員的明確同意，並設置清楚的保存和刪除期限。
 
 ## 4. 聲音判斷的限制
 
@@ -55,7 +59,7 @@ DormWatch 的目的，是幫助使用者了解宿舍環境是否適合工作，�
 
 - 電腦主動發出 HTTPS 請求。
 - 手機主動發出 HTTPS 請求。
-- 外部服務交換小量狀態資料。
+- 外部服務交換少量狀態資料。
 
 不使用手機熱點、不建立網絡橋接，也不把手機流量「轉」給電腦。HTTPS 請求只會消耗各自當前網絡的少量流量。
 
@@ -74,6 +78,7 @@ DormWatch 的目的，是幫助使用者了解宿舍環境是否適合工作，�
 ### 6.3 雲端資料最小化
 
 雲端方案確定後，預期只傳送：
+
 - 隨機設備識別碼（非學號、姓名或電腦名稱）。
 - 聲音狀態分類。
 - 可選的音量相對值。
@@ -103,3 +108,112 @@ DormWatch 的目的，是幫助使用者了解宿舍環境是否適合工作，�
 ### DEC-005：只考慮普通 HTTPS 出站通信
 
 理由：不要求外部直接連入宿舍筆記本，也不需要調整校園網設備。此設計仍須服從校方規則，不代表獲得校方許可。
+
+---
+
+## English
+
+## 1. Privacy principles
+
+DormMonitor exists to help the user understand whether the dormitory environment is suitable for focused work. It is not intended to watch or identify roommates.
+
+A shared dormitory is also other people's living space. Even when no recording is saved, real-time microphone analysis is still environmental sensing. Before deployment, housemates must be clearly informed about what is sensed, sensor placement, processing, and purpose, and must consent. If someone objects, do not deploy that sensor in the shared space.
+
+## 2. Explicitly prohibited features
+
+- Hidden camera or infrared-camera surveillance.
+- Secretly recording, storing, or uploading audio.
+- Speech transcription, speech-content analysis, or speaker identification.
+- Tracking a particular roommate's identity, movements, routine, or return times.
+- Identifying roommates' personal devices through Wi-Fi probing, packet capture, or similar methods.
+- Bypassing campus authentication, security policies, or access restrictions.
+
+## 3. Audio data minimization
+
+Default workflow:
+
+1. Audio comes from the laptop's built-in microphone.
+2. It is processed briefly in local memory only.
+3. RMS, peak, spectral features, and VAD output are calculated.
+4. Raw audio is immediately discarded and is not written to files or logs.
+5. If cloud sync is enabled in the future, only necessary state classifications and timestamps are sent.
+
+Default testing does not record audio. Any exceptional test that requires sample recordings needs separate explicit consent from everyone involved, along with a clear retention and deletion period.
+
+## 4. Limits of audio classification
+
+- RMS/peak measure digital signal level, not calibrated sound pressure.
+- Automatic gain control, noise suppression, microphone placement, and driver settings affect readings.
+- VAD estimates speech activity; it does not identify speakers or interpret content.
+- TV, videos, and sounds from another room may be classified as speech_likely.
+- Electrical hum, fan noise, and impacts may also cause classification errors.
+
+The application must expose uncertainty and must not give a false guarantee that someone is or is not in the room.
+
+## 5. Human-presence sensing
+
+If mmWave or PIR is added later:
+
+- Inform housemates and obtain consent before deployment.
+- Detect room-level presence only; do not infer personal identity.
+- Do not record individual roommates' entry/exit times or long-term routines.
+- A sensor reporting no detection means no_presence_detected, not absolute proof that the room is empty.
+- Keep sensor placement and range within the dormitory area.
+
+## 6. Campus network and mobile data
+
+### 6.1 This is not traffic forwarding
+
+The laptop uses the campus network, while the phone uses mobile data. Each device independently connects to an internet service:
+
+- The laptop sends outbound HTTPS requests.
+- The phone sends its own HTTPS requests.
+- An external service exchanges small status updates.
+
+No phone hotspot or network bridge is used, and mobile data is not forwarded to the laptop. Each HTTPS request consumes a small amount of data on the network currently used by that device.
+
+### 6.2 This does not guarantee campus-network permission
+
+Outbound HTTPS is common, but that does not prove that a school will permit or refrain from logging a connection. The actual campus network rules, egress policies, and reachable services have not yet been verified.
+
+Therefore:
+
+- Keep Phases 0 and 1 fully local and offline until campus network rules are confirmed.
+- Do not open inbound ports or allow direct external connections to the laptop.
+- Do not use VPNs, port forwarding, reverse tunnels, or tunneling.
+- Do not bypass campus login, traffic, or security controls.
+- Disable cloud sync if campus policy does not permit automated external communication.
+
+### 6.3 Cloud data minimization
+
+Once a cloud provider is selected, the intended payload contains only:
+
+- A random device identifier (not a student ID, name, or computer name).
+- Audio-state classification.
+- Optional relative audio level.
+- Optional occupancy state, only after an approved sensor is deployed.
+- Timestamp and device-online status.
+
+Never send raw audio, waveforms, transcripts, or roommate identity data. Store credentials in local environment variables or secure settings; never commit them to Git.
+
+## 7. Decision records
+
+### DEC-001: Test the built-in microphone before buying hardware
+
+Reason: Its effective range, noise floor, and automatic gain behavior are not yet known. A zero-cost test avoids unnecessary spending.
+
+### DEC-002: Do not use cameras
+
+Reason: The project needs limited environmental state, not imagery. A camera would add privacy risk in a shared living space.
+
+### DEC-003: Keep audio state and human presence separate
+
+Reason: Quiet does not mean empty, and sound does not prove someone is present. A dedicated presence sensor can provide an additional occupancy signal, but it can also be wrong.
+
+### DEC-004: Local first, cloud later
+
+Reason: Campus network rules and external-service availability have not been verified. Make offline local monitoring work first; cloud sync remains an optional extension.
+
+### DEC-005: Consider outbound HTTPS only
+
+Reason: The design does not require external devices to connect directly to the dormitory laptop or require changes to campus network equipment. This design must still comply with campus policy and does not imply campus approval.
