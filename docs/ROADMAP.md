@@ -6,7 +6,7 @@
 
 ## 中文
 
-本文件將工作切成可獨立測試的小步驟。只有前一階段通過驗收，才進入下一階段。
+本文件將工作切成可獨立測試的小步驟。只有前一階段通過驗收，才進入下一階段。Phase 0 程式第一版已提交；目前等待實際筆記本測試。
 
 ## Phase 0 — 內置麥克風測試
 
@@ -128,7 +128,7 @@
 
 ## English
 
-This roadmap divides the work into independently testable steps. A phase should pass its acceptance criteria before the project moves to the next phase.
+This roadmap divides the work into independently testable steps. A phase should pass its acceptance criteria before the project moves to the next phase. The first Phase 0 implementation has been committed and is awaiting testing on the actual laptop.
 
 ## Phase 0 — Built-in microphone test
 
