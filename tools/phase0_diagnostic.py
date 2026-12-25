@@ -423,6 +423,11 @@ class DormMonitorApp:
         self._last_spectrum_update = 0.0
         self._last_resource_update = 0.0
         self._resource_text = "資源資訊：等待取樣"
+        self._last_cpu: float | None = None
+        self._last_memory: float | None = None
+        self._quiet_sample: dict[str, float] | None = None
+        self._speech_sample: dict[str, float] | None = None
+        self._selected_device_name = ""
 
         self.root.title(APP_TITLE)
         self.root.geometry("940x770")
@@ -477,6 +482,9 @@ class DormMonitorApp:
             buttons, text="停止監測", command=self.stop_monitoring, state="disabled"
         )
         self.stop_button.pack(side="left", padx=(8, 0))
+        ttk.Button(buttons, text="記錄安靜基線", command=self.record_quiet_sample).pack(side="left", padx=(12, 0))
+        ttk.Button(buttons, text="記錄正常說話", command=self.record_speech_sample).pack(side="left", padx=(8, 0))
+        ttk.Button(buttons, text="複製測試報告", command=self.copy_test_report).pack(side="right")
         self.status_var = tk.StringVar(value="狀態：尚未開始")
         ttk.Label(buttons, textvariable=self.status_var, font=("Segoe UI", 10, "bold")).pack(
             side="left", padx=(16, 0)
@@ -593,9 +601,64 @@ class DormMonitorApp:
             return
 
         self.rate_var.set(f"取樣率：{rate:,} Hz")
+        self._selected_device_name = selected
+        self._quiet_sample = None
+        self._speech_sample = None
         self.status_var.set("狀態：監測中（本機）")
         self.start_button.configure(state="disabled")
         self.stop_button.configure(state="normal")
+
+    def _record_sample(self, kind: str) -> None:
+        if not self.monitor.running:
+            messagebox.showinfo("尚未監測", "請先按「開始監測」。", parent=self.root)
+            return
+        metrics, _samples, _dropped = self.monitor.snapshot()
+        sample = {"rms_dbfs": metrics["dbfs"], "peak_dbfs": metrics["peak_dbfs"]}
+        if kind == "quiet":
+            self._quiet_sample = sample
+            message = f"已記錄安靜基線：RMS {sample['rms_dbfs']:.1f} dBFS，Peak {sample['peak_dbfs']:.1f} dBFS"
+        else:
+            self._speech_sample = sample
+            message = f"已記錄正常說話：RMS {sample['rms_dbfs']:.1f} dBFS，Peak {sample['peak_dbfs']:.1f} dBFS"
+        self.status_var.set(message)
+
+    def record_quiet_sample(self) -> None:
+        self._record_sample("quiet")
+
+    def record_speech_sample(self) -> None:
+        self._record_sample("speech")
+
+    def copy_test_report(self) -> None:
+        metrics, _samples, dropped = self.monitor.snapshot()
+        elapsed = int(time.monotonic() - self.monitor.started_at) if self.monitor.started_at else 0
+        quiet_rms = f"{self._quiet_sample['rms_dbfs']:.1f} dBFS" if self._quiet_sample else "未記錄"
+        quiet_peak = f"{self._quiet_sample['peak_dbfs']:.1f} dBFS" if self._quiet_sample else "未記錄"
+        speech_rms = f"{self._speech_sample['rms_dbfs']:.1f} dBFS" if self._speech_sample else "未記錄"
+        speech_peak = f"{self._speech_sample['peak_dbfs']:.1f} dBFS" if self._speech_sample else "未記錄"
+        cpu = f"{self._last_cpu:.1f}%" if self._last_cpu is not None else "不可用"
+        memory = f"{self._last_memory:.1f} MB" if self._last_memory is not None else "不可用"
+        report = (
+            "DormMonitor Phase 0 測試回報\\n\\n"
+            f"Python 版本：{sys.version.split()[0]}\\n"
+            f"麥克風設備名稱：{self._selected_device_name or '尚未選擇'}\\n"
+            f"取樣率：{self.monitor.sample_rate:,} Hz" if self.monitor.sample_rate else "取樣率：未啟動"
+        )
+        report += (
+            f"\\n\\n安靜時 RMS：{quiet_rms}\\n安靜時 Peak：{quiet_peak}"
+            f"\\n正常說話時 RMS：{speech_rms}\\n正常說話時 Peak：{speech_peak}"
+            f"\\n\\n目前 RMS：{metrics['dbfs']:.1f} dBFS\\n目前 Peak：{metrics['peak_dbfs']:.1f} dBFS"
+            f"\\n監測時間：{elapsed // 60:02d}:{elapsed % 60:02d}"
+            f"\\n程序 CPU：{cpu}\\n程序 RAM：{memory}"
+            f"\\n丟棄音訊區塊數：{dropped}"
+            f"\\n筆記本風扇變化：請自行填寫（沒有變化／稍微變大／明顯變大）"
+            f"\\n波形與頻譜觀察：請自行填寫"
+            f"\\n錯誤訊息：{self.monitor.callback_warning or '無'}"
+            "\\n\\n補充："
+        )
+        self.root.clipboard_clear()
+        self.root.clipboard_append(report)
+        self.root.update()
+        messagebox.showinfo("測試報告已複製", "測試報告已複製到剪貼簿。現在可以直接在對話中貼上。", parent=self.root)
 
     def stop_monitoring(self) -> None:
         self.monitor.stop()
@@ -723,6 +786,8 @@ class DormMonitorApp:
         if (now - self._last_resource_update) >= 2.0:
             cpu, memory = self.resource_sampler.sample()
             if cpu is not None and memory is not None:
+                self._last_cpu = cpu
+                self._last_memory = memory
                 self._resource_text = f"程序資源：CPU {cpu:.1f}%  |  RAM {memory:.1f} MB"
             else:
                 self._resource_text = "程序資源：Windows 計數器不可用"
