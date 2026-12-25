@@ -23,7 +23,7 @@ except ImportError as exc:
 
 APP_TITLE = "DormMonitor｜麥克風診斷"
 BLOCK_SIZE = 2048
-HISTORY_SIZE = 256
+HISTORY_SIZE = 2048
 QUEUE_SIZE = 4
 UI_REFRESH_MS = 250
 SPECTRUM_REFRESH_MS = 500
@@ -496,7 +496,7 @@ class DormMonitorApp:
                 side="left", padx=(0, 20)
             )
 
-        waveform_box = ttk.LabelFrame(outer, text="即時波形（最近 256 個取樣點）", padding=8)
+        waveform_box = ttk.LabelFrame(outer, text="即時波形（最近 2048 個取樣點）", padding=8)
         waveform_box.pack(fill="x", pady=(0, 10))
         self.wave_canvas = tk.Canvas(
             waveform_box, height=140, bg="#101923", highlightthickness=0
@@ -626,11 +626,13 @@ class DormMonitorApp:
             )
             return
 
+        # Keep the display lightweight by plotting at most 512 points.
+        display_samples = samples[-512:]
         points: list[float] = []
         usable_width = width - 12
         usable_height = height * 0.82
-        for index, value in enumerate(samples):
-            x = 6 + index * usable_width / (len(samples) - 1)
+        for index, value in enumerate(display_samples):
+            x = 6 + index * usable_width / (len(display_samples) - 1)
             y = mid - value * usable_height / 2
             points.extend((x, y))
         canvas.create_line(*points, fill="#5dd6a0", width=1.5, smooth=False)
