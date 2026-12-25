@@ -26,7 +26,8 @@ DormMonitor 分別回答兩個問題：
     │      │                                      │
     │      ├── RMS / Peak                          │
     │      ├── 頻譜特徵                            │
-    │      └──（Phase 1）VAD                       │
+    │      ├──（Phase 1）VAD                    │
+    │      └──（Phase 2）輕量聲音分類模型                       │
     │              │                              │
     │              ▼                              │
     │        本機狀態判斷                          │
@@ -100,7 +101,20 @@ Phase 1 評估 WebRTC VAD。VAD 用於判斷音訊片段是否「像語音」，
 
 不應將 speech_likely 直接解讀成「舍友在玩遊戲」；電視、影片、其他房間聲音或部分非語音聲響都可能造成誤判。
 
-### 3.5 降低誤報
+### 3.5 聲音分類模型（Phase 2）
+
+只有在 DSP 與 VAD 無法充分區分所需環境聲音時，才考慮加入輕量聲音分類模型。
+
+- 優先評估小型預訓練聲音分類模型，不從零訓練大型網絡。
+- 可使用 log-Mel 頻譜等特徵作為模型輸入。
+- 分類候選包括 quiet、normal_speech、loud_speech、shouting、mechanical_noise、other_noise 及 unknown。
+- 模型只在本機執行推理；訓練與日常監測分離，不在筆記本背景持續訓練。
+- 每個類別的輸出先視為分數或信心值，必須經獨立測試及概率校準後，才可稱為概率。
+- 模型只判斷聲音類別，不識別說話者，也不分析語音內容。
+
+如果 Phase 1 已足夠滿足需求，就不加入 ML，以降低依賴和資源消耗。
+
+### 3.6 降低誤報
 
 - 使用短時窗口計算特徵。
 - 使用連續窗口／時間遲滯，避免一聲碰撞就觸發通知。
@@ -119,6 +133,7 @@ Phase 1 評估 WebRTC VAD。VAD 用於判斷音訊片段是否「像語音」，
 | level_dbfs | 相對音量 |
 | peak_dbfs | 短時峰值 |
 | vad_active | VAD 是否判定為語音活動 |
+| sound_class_scores | 可選的聲音類別分數／經校準概率 |
 | occupancy_state | occupied / no_presence / unknown |
 | device_online | 設備是否正常運行 |
 
@@ -186,7 +201,8 @@ These dimensions must remain separate. Audio is an environmental signal, not rel
     │      │                                      │
     │      ├── RMS / Peak                          │
     │      ├── Spectral features                   │
-    │      └── (Phase 1) VAD                       │
+    │      ├── (Phase 1) VAD                    │
+    │      └── (Phase 2) Lightweight classifier                       │
     │              │                              │
     │              ▼                              │
     │        Local state engine                    │
@@ -260,7 +276,20 @@ Expected outputs: quiet, speech_likely, non_speech_noise, and unknown.
 
 Do not interpret speech_likely as proof that a roommate is gaming or shouting. TV, videos, sounds from another room, and some non-speech sounds may cause false positives.
 
-### 3.5 False-positive reduction
+### 3.5 Sound-classification model (Phase 2)
+
+Consider a lightweight sound-classification model only if DSP and VAD cannot distinguish the environmental sound categories the project needs.
+
+- Evaluate small pretrained audio-classification models before considering training a large network from scratch.
+- Features such as log-Mel spectrograms may be used as model input.
+- Candidate classes include quiet, normal_speech, loud_speech, shouting, mechanical_noise, other_noise, and unknown.
+- Run inference locally. Separate model training from everyday monitoring; do not train continuously in the laptop background.
+- Treat model outputs as scores or confidence values until they have been tested on independent data and probability-calibrated.
+- The model classifies sound types only. It does not identify speakers or analyze speech content.
+
+If Phase 1 already meets the requirements, do not add ML. Avoid unnecessary dependencies and resource use.
+
+### 3.6 False-positive reduction
 
 - Calculate features over short windows.
 - Use consecutive windows and temporal hysteresis so one impact does not trigger an alert.
@@ -279,6 +308,7 @@ Suggested internal fields:
 | level_dbfs | Relative audio level |
 | peak_dbfs | Short-term peak |
 | vad_active | Whether VAD detects speech activity |
+| sound_class_scores | Optional sound-class scores / calibrated probabilities |
 | occupancy_state | occupied / no_presence / unknown |
 | device_online | Whether the device is operating |
 
