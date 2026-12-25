@@ -1,6 +1,8 @@
 # 開發路線與驗收標準 / Roadmap and Acceptance Criteria
 
-**繁體中文優先。English version follows the Chinese documentation.**
+**本文件屬於 DormMonitor 專案。繁體中文優先；English version follows the Chinese documentation.**
+
+**This document is part of the DormMonitor project. Traditional Chinese is the default; the English version follows.**
 
 ## 中文
 
