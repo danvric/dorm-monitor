@@ -31,6 +31,7 @@ BLOCK_SIZE = 2048
 HISTORY_SIZE = 2048
 QUEUE_SIZE = 4
 UI_REFRESH_MS = 250
+QUIET_RETURN_SECONDS = 300.0
 
 
 def to_dbfs(value: float) -> float:
@@ -1708,6 +1709,7 @@ class DormMonitorApp:
     def copy_test_report(self) -> None:
         metrics, _samples, dropped = self.monitor.snapshot()
         state, current_duration, events, totals = self.monitor.event_snapshot()
+        display_state, display_detail = self._status_display(state, current_duration)
         sound_status, sound_top, sound_ms, sound_dropped = self.monitor.sound_snapshot()
         sound_text = ", ".join(f"{name} {score:.2f}" for name, score in sound_top) or "暫無分類結果"
         elapsed = int(time.monotonic() - self.monitor.started_at) if self.monitor.started_at else 0
@@ -1765,6 +1767,8 @@ class DormMonitorApp:
             f"取樣率：{sample_rate_text}",
             f"監測時間：{elapsed // 60:02d}:{elapsed % 60:02d}",
             f"目前狀態：{state}（本狀態已持續 {current_duration:.1f} 秒）",
+            f"回宿舍提示：{display_state}",
+            f"回宿舍判斷：{display_detail}",
             f"目前 RMS：{metrics['dbfs']:.1f} dBFS",
             f"目前 Peak：{metrics['peak_dbfs']:.1f} dBFS",
             f"目前 VAD 人聲比例：{metrics.get('speech_ratio', 0.0) * 100:.1f}%",
@@ -1849,33 +1853,55 @@ class DormMonitorApp:
             points.extend((x, y))
         canvas.create_line(*points, fill="#5dd6a0", width=1.5, smooth=False)
 
+    @staticmethod
+    def _format_duration(seconds: float) -> str:
+        value = max(0, int(seconds))
+        return f"{value // 60:02d}:{value % 60:02d}"
+
+    @classmethod
+    def _status_display(cls, state: str, duration: float) -> tuple[str, str]:
+        """Translate diagnostic states into the dormitory decision the user needs."""
+        if state == "安靜":
+            elapsed = max(0.0, duration)
+            elapsed_text = cls._format_duration(elapsed)
+            if elapsed >= QUIET_RETURN_SECONDS:
+                return (
+                    "可以回宿舍",
+                    f"環境已連續安靜 {elapsed_text}，達到 05:00 安靜確認時間。",
+                )
+            left = QUIET_RETURN_SECONDS - elapsed
+            return (
+                "安靜觀察中",
+                f"已連續安靜 {elapsed_text} / 05:00；再安靜 {cls._format_duration(left)} 即可提示回宿舍。",
+            )
+        if state == "一般人聲":
+            return "有人聲（一般音量）", "已檢測到人聲，安靜計時已重置。"
+        if state == "高音量人聲（疑似喊叫）":
+            return "吵鬧（疑似大聲喊叫）", "已檢測到持續高音量人聲，安靜計時已重置。"
+        if state == "其他噪音":
+            return "有較大聲音", "已檢測到明顯聲音，安靜計時已重置。"
+        if state == "分析不可用":
+            return "無法判斷", "音訊分析不可用；請檢查麥克風和監測狀態。"
+        return "正在分析", "正在建立背景基線並分析聲音狀態。"
+
     def refresh_ui(self) -> None:
         now = time.monotonic()
 
         if self.monitor.running:
             metrics, samples, dropped = self.monitor.snapshot()
             state, state_duration, _events, _totals = self.monitor.event_snapshot()
-            self.state_var.set(state)
-            sound_status, sound_top, sound_ms, sound_dropped = self.monitor.sound_snapshot()
-            sound_text = "、".join(
-                f"{name} {score:.2f}" for name, score in sound_top[:5]
-            )
-            if sound_text:
+            display_state, display_detail = self._status_display(state, state_duration)
+            self.state_var.set(display_state)
+            sound_status, _sound_top, sound_ms, sound_dropped = self.monitor.sound_snapshot()
+            if sound_status == "已就緒":
                 self.sound_var.set(
-                    f"YAMNet 分類分數（未校準）：{sound_text} | 推理 {sound_ms:.0f}ms | 丟幀 {sound_dropped}"
+                    f"輔助分析：正常運作 | 本機推理 {sound_ms:.1f} ms | 丟幀 {sound_dropped}"
                 )
+            elif sound_status == "正在載入模型":
+                self.sound_var.set("輔助分析：模型正在啟動")
             else:
-                self.sound_var.set(f"YAMNet：{sound_status}")
-            noise_floor = metrics.get("noise_floor_dbfs", -160.0)
-            speech_ratio = metrics.get("speech_ratio", 0.0) * 100.0
-            dc_p95 = metrics.get("dc_p95_abs_fs", 0.0)
-            clip_ratio = metrics.get("clip_ratio", 0.0)
-            self.state_detail_var.set(
-                f"本狀態 {state_duration:.1f}s  |  "
-                f"VAD 人聲 {speech_ratio:.0f}%  |  "
-                f"背景 {noise_floor:.1f} dBFS  |  "
-                f"DC P95 {dc_p95:.2f}%FS  |  削波 {clip_ratio:.4f}%"
-            )
+                self.sound_var.set(f"輔助分析：{sound_status}")
+            self.state_detail_var.set(display_detail)
             self.rms_var.set(f"RMS：{metrics['dbfs']:.1f} dBFS")
             self.peak_var.set(f"Peak：{metrics['peak_dbfs']:.1f} dBFS")
             self.drop_var.set(f"丟棄區塊：{dropped}")
