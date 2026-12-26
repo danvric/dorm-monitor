@@ -57,7 +57,7 @@ class AudioMonitor:
         self._noise_levels: deque[float] = deque(maxlen=1500)
         self._events: deque[dict[str, Any]] = deque(maxlen=self.EVENT_HISTORY_LIMIT)
         self._next_event_id = 1
-        self._sound_queue: queue.Queue[tuple[bytes, float, int]] = queue.Queue(maxsize=100)
+        self._sound_queue: queue.Queue[tuple[bytes, float, int, int]] = queue.Queue(maxsize=100)
         self._sound_stop = threading.Event()
         self._sound_thread: threading.Thread | None = None
         self._sound_status = "尚未啟動"
@@ -65,6 +65,7 @@ class AudioMonitor:
         self._sound_ms = 0.0
         self._sound_at = 0.0
         self._sound_dropped = 0
+        self._sound_frame_seq = 0
         self._sound_generation = 0
         self._totals: dict[str, float] = {
             "安靜": 0.0,
@@ -256,8 +257,11 @@ class AudioMonitor:
         # Queue the original-rate samples. The YAMNet worker performs one
         # anti-aliased conversion to 16 kHz before framing model windows.
         samples = array.array("f", (int(value) / 32768.0 for value in centered))
+        self._sound_frame_seq += 1
         try:
-            self._sound_queue.put_nowait((samples.tobytes(), now, rate))
+            self._sound_queue.put_nowait(
+                (samples.tobytes(), now, rate, self._sound_frame_seq)
+            )
         except queue.Full:
             self._sound_dropped += 1
 
@@ -289,7 +293,7 @@ class AudioMonitor:
 
     def _sound_loop(
         self,
-        audio_queue: queue.Queue[tuple[bytes, float, int]],
+        audio_queue: queue.Queue[tuple[bytes, float, int, int]],
         stop_event: threading.Event,
         generation: int,
     ) -> None:
@@ -306,11 +310,12 @@ class AudioMonitor:
             hop = 0
             frame_size = 0
             last_frame_time = 0.0
+            last_seq = 0
             kernel_cache: dict[int, Any] = {}
 
             while not stop_event.is_set() or not audio_queue.empty():
                 try:
-                    payload, frame_time, rate = audio_queue.get(timeout=0.1)
+                    payload, frame_time, rate, frame_seq = audio_queue.get(timeout=0.1)
                 except queue.Empty:
                     continue
 
@@ -323,10 +328,15 @@ class AudioMonitor:
                     frame_size = WIN * factor
                     hop = HOP * factor
                     last_frame_time = 0.0
+                    last_seq = 0
 
                 # Never join audio across a capture gap or a dropped input frame.
-                if last_frame_time and frame_time - last_frame_time > 0.06:
+                if (
+                    (last_seq and frame_seq != last_seq + 1)
+                    or (last_frame_time and frame_time - last_frame_time > 0.06)
+                ):
                     raw_buffer.clear()
+                last_seq = frame_seq
                 last_frame_time = frame_time
 
                 block = array.array("f")
@@ -652,6 +662,7 @@ class AudioMonitor:
         self._sound_ms = 0.0
         self._sound_at = 0.0
         self._sound_dropped = 0
+        self._sound_frame_seq = 0
         self._speech_run_frames = 0
         self._session_max_speech_run_frames = 0
         self._speech_ratio = 0.0
