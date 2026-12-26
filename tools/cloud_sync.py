@@ -3,7 +3,6 @@ from __future__ import annotations
 import json
 import threading
 import time
-import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
@@ -16,7 +15,7 @@ SEND_EVERY = 30.0
 
 
 class CloudSync:
-    """Send only the current status summary; never handles audio data."""
+    """Send only the latest room state to CloudBase PostgreSQL RPC."""
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
@@ -32,11 +31,12 @@ class CloudSync:
             return None
         try:
             data: Any = json.loads(CONFIG.read_text(encoding="utf-8"))
-            url = str(data.get("url", "")).strip()
-            key = str(data.get("write_key", "")).strip()
-            if not url.startswith("https://") or len(key) < 32:
+            url = str(data.get("push_url", "")).strip()
+            api_key = str(data.get("api_key", "")).strip()
+            write_key = str(data.get("write_key", "")).strip()
+            if not url.startswith("https://") or len(api_key) < 20 or len(write_key) < 32:
                 return None
-            return {"url": url, "write_key": key}
+            return {"url": url, "api_key": api_key, "write_key": write_key}
         except Exception:
             return None
 
@@ -61,9 +61,10 @@ class CloudSync:
             self._last_send = now
 
         payload = {
-            "state": self._map_state(state),
-            "quiet_seconds": int(max(0.0, duration)) if state == "安靜" else 0,
-            "client_time": datetime.now(timezone.utc).isoformat(),
+            "p_key": self._config["write_key"],
+            "p_state": self._map_state(state),
+            "p_quiet_seconds": int(max(0.0, duration)) if state == "安靜" else 0,
+            "p_client_time": datetime.now(timezone.utc).isoformat(),
         }
         thread = threading.Thread(
             target=self._send,
@@ -82,11 +83,11 @@ class CloudSync:
                 data=body,
                 headers={
                     "Content-Type": "application/json",
-                    "X-DM-Token": self._config["write_key"],
+                    "Authorization": "Bearer " + self._config["api_key"],
                 },
                 method="POST",
             )
-            with urllib.request.urlopen(request, timeout=6) as response:
+            with urllib.request.urlopen(request, timeout=8) as response:
                 result = json.loads(response.read(4096).decode("utf-8"))
                 if response.status != 200 or not result.get("ok"):
                     raise RuntimeError("CloudBase rejected the status update")
@@ -104,5 +105,5 @@ class CloudSync:
     def snapshot(self) -> tuple[str, str]:
         with self._lock:
             if not self._config:
-                return "未設定", "請建立 cloud_config.json"
+                return "未設定", "請執行 tools/setup_cloud.py"
             return self._status, self._error
