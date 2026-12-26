@@ -40,7 +40,7 @@ cd dorm-monitor
 - 「即時聲音狀態」會自動顯示：安靜、一般人聲、高音量人聲（疑似喊叫）、其他噪音或分析不可用。
 - 「自動事件時間線」會記錄每次狀態切換的開始時間、結束時間、持續秒數及訊號峰值。程式使用 WebRTC VAD Mode 2，提高連續人聲比例與時長門檻，並以峰值/RMS 差辨識短促敲擊型瞬態；高音量人聲需要更嚴格的連續性條件及較長的穩定確認時間。這些是初步啟發式規則，仍需真實宿舍環境驗證。
 - 程式會在分析前移除音訊直流偏移。測試報告會分開列出最新區塊偏移、全程平均偏移、平均絕對偏移、P95 絕對偏移及最大絕對偏移；P95 以 0.1% FS 分箱近似。
-- 測試結束後按「複製自動事件報告」，把完整結果貼回 ChatGPT。即使先按「停止監測」，本次視窗內的事件記錄仍可複製。
+- 測試結束後按「複製自動事件報告」，把完整結果貼回 ChatGPT。報告會分開顯示最近 500ms 窗口的連續人聲、當前連續人聲、整次監測最長連續人聲，以及各事件期間的最長連續人聲。事件 Peak 表示該段事件期間出現過的最大瞬間峰值，並會列出削波樣本數。即使先按「停止監測」，本次視窗內的事件記錄仍可複製。
 
 ### 4. 做一次真實環境測試
 
@@ -115,7 +115,7 @@ If Windows displays a microphone privacy prompt, allow desktop apps to use the m
 - **Live Acoustic State** changes automatically between Quiet, Normal Speech, High-Volume Speech (possible shouting), Other Noise, and Analysis Unavailable.
 - **Automatic Event Timeline** records each state transition with its start time, end time, duration, and peak level. WebRTC VAD Mode 2 is combined with stricter speech-continuity gates, peak/RMS-based transient rejection, and longer state confirmation to reduce false detections from short sounds such as mouse clicks. These are preliminary heuristics and still require validation in the real dormitory.
 - The app removes audio DC offset before analysis. The report separates the latest-block value from full-session signed mean, mean absolute value, P95 absolute value, and maximum absolute value; P95 is approximated using 0.1% FS histogram bins.
-- At the end, click **Copy Automatic Event Report** and paste it into ChatGPT. You can also stop monitoring first; this session's event history remains available in the window.
+- At the end, click **Copy Automatic Event Report** and paste it into ChatGPT. The report separates the latest 500 ms window, current, full-session maximum, and per-event maximum continuous VAD speech durations. Event Peak means the maximum instantaneous peak observed during that event; the report also lists the clipping sample count. You can stop monitoring first; this session's event history remains available in the window.
 
 ### 4. Test in the real environment
 
