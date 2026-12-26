@@ -474,6 +474,19 @@ class DormMonitorApp:
         self.device_combo.pack(side="left", fill="x", expand=True, padx=(6, 8))
         ttk.Button(device_row, text="重新整理", command=self.refresh_devices).pack(side="left")
 
+        device_diagnostic_row = ttk.Frame(outer)
+        device_diagnostic_row.pack(fill="x", pady=(0, 8))
+        ttk.Button(
+            device_diagnostic_row,
+            text="複製麥克風設備診斷",
+            command=self.copy_device_diagnostics,
+        ).pack(side="left")
+        ttk.Label(
+            device_diagnostic_row,
+            text="列出所有輸入設備及可用取樣率；不會啟動麥克風或錄音。",
+            foreground="#536273",
+        ).pack(side="left", padx=(10, 0))
+
         buttons = ttk.Frame(outer)
         buttons.pack(fill="x", pady=(0, 8))
         self.start_button = ttk.Button(buttons, text="開始監測", command=self.start_monitoring)
@@ -578,6 +591,139 @@ class DormMonitorApp:
         else:
             self.device_combo.set("")
             self.status_var.set("狀態：找不到可用的麥克風輸入設備")
+
+    def copy_device_diagnostics(self) -> None:
+        """Copy a safe, non-capturing inventory of all input devices."""
+        try:
+            devices = sd.query_devices()
+            host_apis = sd.query_hostapis()
+            current_default = None
+            try:
+                default_setting = sd.default.device
+                candidate = (
+                    default_setting[0]
+                    if isinstance(default_setting, (tuple, list))
+                    else default_setting
+                )
+                if candidate is not None and int(candidate) >= 0:
+                    current_default = int(candidate)
+            except Exception:
+                pass
+
+            try:
+                pa_version, pa_text = sd.get_portaudio_version()
+                portaudio_text = f"{pa_text} ({pa_version})"
+            except Exception:
+                portaudio_text = "無法取得"
+
+            lines = [
+                "DormMonitor 麥克風設備診斷",
+                "",
+                f"Python：{sys.version.split()[0]}",
+                f"sounddevice：{getattr(sd, '__version__', '未知')}",
+                f"PortAudio：{portaudio_text}",
+                f"目前 Windows/PortAudio 預設輸入索引：{current_default if current_default is not None else '未知'}",
+                "",
+                "說明：此診斷只列舉設備並檢查取樣率設定，不會啟動任何麥克風串流，也不會錄音。",
+                "MME、Windows WASAPI、DirectSound、WDM-KS 是音訊介面；同一支實體麥克風可能以多個介面重複出現。",
+                "Microsoft Sound Mapper / Primary Sound Capture Driver 通常是系統預設映射名稱，不是最明確的實體硬體名稱。",
+                "",
+                "各音訊介面預設輸入設備：",
+            ]
+
+            for api_index, api in enumerate(host_apis):
+                api_default = api.get("default_input_device", -1)
+                lines.append(
+                    f"  [{api_index}] {api.get('name', 'Unknown')}："
+                    f"預設輸入索引 {api_default}"
+                )
+
+            lines.extend(["", "輸入設備清單："])
+            input_count = 0
+            for index, device in enumerate(devices):
+                channels = int(device.get("max_input_channels", 0))
+                if channels <= 0:
+                    continue
+
+                input_count += 1
+                host_index = int(device.get("hostapi", 0))
+                host_name = (
+                    str(host_apis[host_index].get("name", "Unknown API"))
+                    if 0 <= host_index < len(host_apis)
+                    else "Unknown API"
+                )
+                name = str(device.get("name", "Unknown device"))
+                default_rate = int(round(float(device.get("default_samplerate", 0))))
+                flags: list[str] = []
+                if index == current_default:
+                    flags.append("目前預設輸入")
+                if int(host_apis[host_index].get("default_input_device", -1)) == index:
+                    flags.append("該音訊介面的預設輸入")
+                lowered_name = name.casefold()
+                if any(
+                    token in lowered_name
+                    for token in (
+                        "microsoft sound mapper",
+                        "primary sound capture driver",
+                        "default -",
+                    )
+                ):
+                    flags.append("系統預設映射名稱")
+                flag_text = "；".join(flags) if flags else "—"
+
+                candidate_rates: list[int] = []
+                for rate in (default_rate, 16000, 32000, 44100, 48000):
+                    if rate > 0 and rate not in candidate_rates:
+                        candidate_rates.append(rate)
+
+                supported_rates: list[int] = []
+                rate_errors: list[str] = []
+                for rate in candidate_rates:
+                    try:
+                        sd.check_input_settings(
+                            device=index,
+                            channels=1,
+                            dtype="int16",
+                            samplerate=rate,
+                        )
+                        supported_rates.append(rate)
+                    except Exception as exc:
+                        rate_errors.append(f"{rate} Hz: {str(exc).splitlines()[0]}")
+
+                lines.extend(
+                    [
+                        f"[{index}] {name}",
+                        f"  音訊介面：{host_name}",
+                        f"  最大輸入聲道：{channels}",
+                        f"  設備預設取樣率：{default_rate if default_rate else '未知'} Hz",
+                        f"  單聲道 int16 可用取樣率：{', '.join(str(rate) for rate in supported_rates) if supported_rates else '未通過檢查'}",
+                        f"  標記：{flag_text}",
+                    ]
+                )
+                if not supported_rates and rate_errors:
+                    lines.append(f"  檢查訊息：{rate_errors[0]}")
+                lines.append("")
+
+            if input_count == 0:
+                lines.append("沒有找到可用的音訊輸入設備。")
+
+            report = "\\n".join(lines)
+            self.root.clipboard_clear()
+            self.root.clipboard_append(report)
+            self.root.update()
+            self.status_var.set(f"設備診斷完成：找到 {input_count} 個輸入設備")
+            messagebox.showinfo(
+                "設備診斷已複製",
+                f"已找到 {input_count} 個輸入設備，完整診斷清單已複製到剪貼簿。\\n\\n"
+                "請回到 ChatGPT 直接貼上。這個檢查沒有啟動麥克風，也沒有錄音。",
+                parent=self.root,
+            )
+        except Exception as exc:
+            messagebox.showerror(
+                "設備診斷失敗",
+                f"無法取得音訊設備清單：\\n\\n{exc}",
+                parent=self.root,
+            )
 
     def start_monitoring(self) -> None:
         selected = self.device_combo.get()
