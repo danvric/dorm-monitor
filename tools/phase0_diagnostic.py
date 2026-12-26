@@ -754,7 +754,7 @@ class DormMonitorApp:
         heading = ttk.Frame(outer)
         heading.pack(fill="x")
         ttk.Label(heading, text="DormMonitor", style="Title.TLabel").pack(side="left")
-        ttk.Label(heading, text="Phase 0｜麥克風診斷", font=("Segoe UI", 11)).pack(
+        ttk.Label(heading, text="Phase 0｜自動聲音事件監測", font=("Segoe UI", 11)).pack(
             side="right", pady=(6, 0)
         )
 
