@@ -61,13 +61,14 @@
 
 ## Phase 4 — 手機遠端狀態與通知（PostgreSQL RPC 程式已建立，待部署）
 
-已選用上海 CloudBase 環境作為 HTTPS 中繼。筆記本主動上傳狀態，手機獨立讀取最新狀態；兩端都不需要直接連入對方。
+已選用上海 CloudBase 環境作為 HTTPS 中繼。筆記本與手機各自透過 HTTPS 呼叫 CloudBase PostgreSQL RPC，讀寫不同函數；整個流程不使用常駐雲函數。
 
 - [x] 建立 CloudBase 環境。
-- [x] 建立雲函數、PostgreSQL 狀態表及手機頁面的程式碼。
+- [x] 建立 PostgreSQL 狀態表與兩個受密鑰保護的 RPC 函數程式碼。
+- [x] 建立手機靜態狀態頁面。
 - [x] 本機監測程式加入背景狀態同步；只傳送狀態、安靜時長和時間戳。
 - [x] 使用分離的寫入密鑰與讀取密鑰。
-- [ ] 在 CloudBase 部署函數、建立資料表及 HTTP Gateway 路由。
+- [ ] 執行資料庫初始化工具並部署手機靜態頁。
 - [ ] 在本機建立私有 `cloud_config.json` 並驗證上傳。
 - [ ] 用手機移動數據打開狀態頁，驗證輪詢、離線判斷及 5 分鐘安靜提示。
 - [ ] 確認校園網規則允許此類 HTTPS 出站通信。
@@ -149,11 +150,12 @@ Tasks:
 
 The laptop uses the campus network, while the phone uses mobile data. If campus policy allows it, evaluate status sync through an external service that each device contacts independently over HTTPS.
 
-- [ ] Check campus network rules first.
-- [ ] Evaluate a service reachable from both campus and mobile networks.
-- [ ] Send only necessary status summaries, never audio or waveforms.
-- [ ] Do not expose an inbound laptop port or use port forwarding, VPNs, or tunneling.
-- [ ] Add a mobile status page, last-update time, offline indication, and notification cooldown.
+- [x] Choose CloudBase PostgreSQL HTTP RPC to avoid a continuously running cloud function.
+- [x] Add protected status-write and status-read database functions.
+- [x] Add a static mobile status page and local background sync.
+- [ ] Initialize the database and deploy the static page.
+- [ ] Verify phone polling, offline detection, and the five-minute quiet hint.
+- [ ] Confirm campus network policy allows outbound HTTPS requests.
 
 **Acceptance criteria:** Local monitoring works when the cloud is unavailable; data and credentials are minimized; campus network rules are respected. Disable remote sync if policy does not allow it.
 
