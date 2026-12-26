@@ -25,19 +25,22 @@ cd dorm-monitor
 
 首次啟動時，批次檔會：
 1. 使用已安裝的 Python 3.14 建立項目專用的 `.venv` 虛擬環境。
-2. 透過 pip 安裝 `sounddevice`、`webrtcvad-wheels` 及其依賴。
-3. 啟動自動聲音事件監測窗口。
+2. 透過 pip 安裝 `sounddevice`、`webrtcvad-wheels`、NumPy 和 LiteRT。
+3. 下載 Google 官方量化 YAMNet 模型及 AudioSet 521 類標籤，存放在本機 `.models/` 資料夾；此資料夾已加入 Git 忽略清單。
+4. 啟動自動聲音事件監測窗口。
 
-首次安裝依賴需要互聯網連線；依賴安裝完成後，DormMonitor Phase 0 本身不會發出網絡請求。不要把 `.venv` 提交到 Git。
+首次安裝依賴和下載模型需要互聯網連線；完成後，DormMonitor 的監測與分類均在本機執行，不發出網絡請求。若模型下載失敗，原有 VAD 監測仍可啟動。不要把 `.venv` 或 `.models` 提交到 Git。
 
 如果 Windows 顯示麥克風隱私權提示，允許桌面應用程式使用麥克風。也可到「設定 → 隱私權與安全性 → 麥克風」檢查桌面應用程式權限。
 
 ### 3. 確認自動選擇的麥克風
 
-- 先按「複製麥克風設備診斷」，把剪貼簿內容貼回 ChatGPT，確認內置麥克風設備。
+- 先按「複製麥克風設備清單」，確認 Intel 內置麥克風陣列在設備列表中。
+- 停止主監測後，按「比較麥克風輸入」。工具會依次測試 Intel WASAPI、MME、DirectSound、WDM-KS 等可用介面，每個介面約 4 秒；它只計算數值，不保留音訊。把報告貼回 ChatGPT，比較各介面的 DC 偏移、去 DC RMS、Peak 和削波數。
 - 程式會依設備名稱與音訊介面自動選擇 Intel Smart Sound Technology 麥克風陣列的 Windows WASAPI 輸入，並顯示當前設備。設備索引可能隨 Windows 啟動而改變，因此程式按名稱和音訊介面匹配，不固定使用某個數字。
-- 確認顯示的是 Intel 麥克風陣列 — Windows WASAPI，然後按「開始監測」。不需要手動選擇設備，也不需要在舍友說話或安靜時按任何標記按鈕。
+- 確認顯示的是 Intel 麥克風陣列 — Windows WASAPI，然後按「開始監測」。不需要手動選擇設備。若輸入比較結果顯示其他介面明顯更穩定，先把結果交給 ChatGPT，再決定是否調整預設介面。
 - 「即時聲音狀態」會自動顯示：安靜、一般人聲、高音量人聲（疑似喊叫）、其他噪音或分析不可用。
+- YAMNet 會並行顯示前列聲音分類分數，例如 Speech、Shout、Yell、Singing、Computer keyboard、Mechanical fan、Clicking。每個分數是模型輸出分數，尚未經宿舍環境校準，暫時只供觀察，不直接控制警報。
 - 「自動事件時間線」會記錄每次狀態切換的開始時間、結束時間、持續秒數及訊號峰值。程式使用 WebRTC VAD Mode 2，提高連續人聲比例與時長門檻，並以峰值/RMS 差辨識短促敲擊型瞬態；高音量人聲需要更嚴格的連續性條件及較長的穩定確認時間。這些是初步啟發式規則，仍需真實宿舍環境驗證。
 - 時間線每一列右側都有「實際情況」欄。雙擊最後一欄輸入「室友喊叫」「普通說話」「滑鼠重擊」「敲桌」「鍵盤」「遊戲音效」「音樂」「風扇」或「不確定」；按 Enter 保存，按 Esc 取消，點到其他位置也會保存。
 - 可以在事件發生時即時標註，也可以稍後補填。複製測試報告時，標註會附在對應事件後面。標註只保留在本次執行記憶體中，關閉程序後清除。
@@ -49,7 +52,7 @@ cd dorm-monitor
 - 在宿舍正常使用時，讓程式連續運行 10–15 分鐘。你無須守在電腦旁，也無須預測舍友什麼時候說話。
 - 測試期間觀察事件時間線。對於已出現的事件，雙擊該列最後一欄填寫實際聲音；若聽到一個聲音但時間線沒有新增事件，可以使用「標記此刻」建立人工標記，再填寫實際情況。
 - 在共享宿舍測試前，先告知同住者並取得同意。測試無須刻意誘發大喊或尖叫。
-- 遊戲音效、影片、音樂可能被 VAD 誤判成人聲。這次測試的重點是檢查漏報、誤報及事件時間是否貼近實際情況。
+- 遊戲音效、影片、音樂可能被 VAD 誤判成人聲；YAMNet 也可能把相似聲音分錯類。測試時主要看旁邊舍友的大聲喊叫是否出現 Shout、Yell 或 Screaming 類別，以及風扇是否被分成 Mechanical fan。
 - 不需要錄音，也不要將舍友聲音檔案傳給我。
 
 ### 5. 檢查資源消耗
@@ -65,7 +68,7 @@ cd dorm-monitor
 
 ## 測試完成後請回報
 
-按「複製自動事件報告」，直接把剪貼簿內容貼回這裡。報告會自動包含監測時長、狀態累計時間、每段事件的開始／結束時間、VAD 人聲活動比例、峰值、整段 DC 偏移統計、CPU、RAM 和錯誤提示。
+按「複製自動事件報告」，直接把剪貼簿內容貼回這裡。報告會自動包含監測時長、狀態累計時間、每段事件的開始／結束時間、VAD 人聲活動比例、每段事件的 YAMNet 分數、最新分類結果、模型推理耗時、模型丟幀數、整段 DC 偏移統計、CPU、RAM 和錯誤提示。
 
 請額外告訴我兩件事：實際有明顯說話或喊叫時，程式是否切換到人聲狀態；你觀察到安靜時，程式是否仍持續報成人聲或噪音。
 
@@ -102,19 +105,22 @@ Double-click `run_phase0.bat` in the project root.
 
 On first launch, the batch file will:
 1. Create a project-local `.venv` using the installed Python 3.14.
-2. Install `sounddevice`, `webrtcvad-wheels`, and their dependencies with pip.
-3. Launch the automatic audio-event monitoring window.
+2. Install `sounddevice`, `webrtcvad-wheels`, NumPy, and LiteRT with pip.
+3. Download the official quantized Google YAMNet model and the AudioSet 521-class label map into the local `.models/` folder. This folder is ignored by Git.
+4. Launch the automatic audio-event monitoring window.
 
-The first dependency installation requires internet access. After installation, DormMonitor Phase 0 itself makes no network requests. Do not commit the `.venv` folder.
+The first dependency installation and model download require internet access. After setup, monitoring and classification run locally without network requests. If model download fails, the original VAD monitor can still start. Do not commit `.venv` or `.models`.
 
 If Windows displays a microphone privacy prompt, allow desktop apps to use the microphone. You can also check **Settings → Privacy & security → Microphone**.
 
 ### 3. Confirm the automatically selected microphone
 
-- First click **Copy Microphone Device Diagnostics** and paste the clipboard contents into ChatGPT to confirm the built-in microphone.
+- First click **Copy Microphone Device List** to confirm that the Intel built-in microphone array is listed.
+- Stop the main monitor, then click **Compare Microphone Input**. It tests available Intel WASAPI, MME, DirectSound, WDM-KS, and other interfaces one by one for about four seconds each. It computes numeric measurements only and does not retain audio. Paste the report into ChatGPT to compare DC offset, AC RMS after DC removal, peak, and clipping counts.
 - The app automatically selects the Intel Smart Sound Technology microphone array through Windows WASAPI by matching the device name and host API. The numeric device index may change between Windows sessions, so the app does not hard-code an index.
-- Confirm that the displayed device is the Intel microphone array — Windows WASAPI, then click **Start Monitoring**. No manual device selection or event-marking buttons are required.
+- Confirm that the displayed device is the Intel microphone array — Windows WASAPI, then click **Start Monitoring**. No manual device selection is required. If the interface comparison shows another API is clearly more stable, share the report before changing the default input.
 - **Live Acoustic State** changes automatically between Quiet, Normal Speech, High-Volume Speech (possible shouting), Other Noise, and Analysis Unavailable.
+- YAMNet runs alongside VAD and displays its top sound-class scores, such as Speech, Shout, Yell, Singing, Computer keyboard, Mechanical fan, and Clicking. These are model scores, not calibrated probabilities; they are for observation and do not control alerts yet.
 - **Automatic Event Timeline** records each state transition with its start time, end time, duration, and peak level. WebRTC VAD Mode 2 is combined with stricter speech-continuity gates, peak/RMS-based transient rejection, and longer state confirmation to reduce false detections from short sounds such as mouse clicks. These are preliminary heuristics and still require validation in the real dormitory.
 - Every event row has an **Actual sound** column. Double-click the last column to enter a label such as roommate shouting, normal speech, mouse click, desk knock, keyboard, game audio, music, fan, or unsure. Press Enter to save, Esc to cancel, or click elsewhere to save.
 - You can annotate events live or fill them in later during the same run. Annotations are attached to the corresponding event in the copied report and remain in memory only until the app closes.
@@ -126,7 +132,7 @@ If Windows displays a microphone privacy prompt, allow desktop apps to use the m
 - Run the app continuously for 10–15 minutes during normal dorm use. You do not need to stay beside the laptop or anticipate when someone will speak.
 - Watch the event timeline while monitoring. Double-click the last column of a detected event to enter what actually happened. If you hear a sound but no new event appears, click **Mark Now** to create a manual marker, then annotate that row.
 - Inform housemates and obtain their consent before testing in the shared dormitory. Do not provoke shouting or screams for the test.
-- Game effects, videos, and music may be mistaken for speech by VAD. The purpose of this test is to measure missed events, false positives, and whether event timestamps match what actually happened.
+- Game effects, videos, and music may be mistaken for speech by VAD, and YAMNet may confuse acoustically similar sounds. Focus on whether your nearby roommate's shouting is associated with Shout, Yell, or Screaming, and whether the laptop fan is classified as Mechanical fan.
 - No recording is needed. Do not send roommate audio files.
 
 ### 5. Check resource usage
@@ -142,7 +148,7 @@ No audio file is written. Clicking **Stop Monitoring** closes the microphone str
 
 ## Report back after testing
 
-Click **Copy Automatic Event Report** and paste the clipboard contents here. It automatically includes monitoring duration, time spent in each state, event start/end times, VAD speech-activity ratio, peak levels, full-session DC-offset statistics, CPU, RAM, and warnings.
+Click **Copy Automatic Event Report** and paste the clipboard contents here. It includes monitoring duration, state totals, event times, VAD activity, per-event YAMNet scores, the latest model output, inference time, dropped model frames, full-session DC-offset statistics, CPU, RAM, and warnings.
 
 Also tell me two things: when clear speech or shouting actually happened, did the app switch to a speech state; while the room seemed quiet, did it keep reporting speech or noise?
 
