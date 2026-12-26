@@ -657,7 +657,10 @@ class DormMonitorApp:
                 flags: list[str] = []
                 if index == current_default:
                     flags.append("目前預設輸入")
-                if int(host_apis[host_index].get("default_input_device", -1)) == index:
+                host_default_input = -1
+                if 0 <= host_index < len(host_apis):
+                    host_default_input = int(host_apis[host_index].get("default_input_device", -1))
+                if host_default_input == index:
                     flags.append("該音訊介面的預設輸入")
                 lowered_name = name.casefold()
                 if any(
@@ -707,14 +710,14 @@ class DormMonitorApp:
             if input_count == 0:
                 lines.append("沒有找到可用的音訊輸入設備。")
 
-            report = "\\n".join(lines)
+            report = "\n".join(lines)
             self.root.clipboard_clear()
             self.root.clipboard_append(report)
             self.root.update()
             self.status_var.set(f"設備診斷完成：找到 {input_count} 個輸入設備")
             messagebox.showinfo(
                 "設備診斷已複製",
-                f"已找到 {input_count} 個輸入設備，完整診斷清單已複製到剪貼簿。\\n\\n"
+                f"已找到 {input_count} 個輸入設備，完整診斷清單已複製到剪貼簿。\n\n"
                 "請回到 ChatGPT 直接貼上。這個檢查沒有啟動麥克風，也沒有錄音。",
                 parent=self.root,
             )
