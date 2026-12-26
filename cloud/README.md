@@ -16,7 +16,7 @@ Create an **HTTP Cloud Function V2** (Node.js 24.11) named `dm-api`. The supplie
 npm install -g @cloudbase/cli
 tcb login
 cd cloud
-tcb fn deploy dm-api --httpFn
+tcb fn deploy dm-api
 ```
 
 In the CloudBase console, open the `dm-api` function and enable **API Key Settings** for the function so the Node SDK can access PostgreSQL. The API key remains in CloudBase's function environment and must never be added to this repository.
@@ -40,11 +40,7 @@ Never commit either value. Put the write key only in the laptop's local `cloud_c
 
 ## HTTP Gateway
 
-Create one HTTP Gateway route:
-
-- Domain: the environment's default domain
-- Path: `/dm`
-- Resource: HTTP Cloud Function `dm-api`
+Deployment config already declares the function as HTTP, exposes it publicly at the gateway layer, and maps the `/dm` route. The API itself still enforces the separate read/write tokens. After deployment, find the generated `/dm` endpoint in the function's HTTP access information.
 
 The API URL is the selected default domain plus `/dm`.
 
