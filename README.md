@@ -119,6 +119,7 @@ git pull origin main
 - [開發路線與驗收標準](docs/ROADMAP.md)
 - [Phase 0 測試指南與回報格式](docs/PHASE0-TESTING.md)
 - [隱私與網絡設計決策](docs/PRIVACY-NETWORK.md)
+- [CloudBase 部署與手機狀態頁](cloud/README.md)
 - [Phase 0 開發任務（GitHub Issue #1）](https://github.com/danvric/dorm-monitor/issues/1)
 
 ## 技術選型
