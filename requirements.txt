@@ -2,3 +2,7 @@
 # sounddevice includes PortAudio binaries in its Windows wheels.
 sounddevice==0.5.6
 webrtcvad-wheels==2.0.14.post1
+
+# Optional local YAMNet inference (Python 3.14 / Windows x64 supported).
+numpy==2.5.5
+ai-edge-litert==2.5.0
