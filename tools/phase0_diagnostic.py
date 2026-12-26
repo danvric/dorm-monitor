@@ -251,6 +251,9 @@ class AudioMonitor:
                 self._classify_recent_window_locked(now)
 
     def _queue_model_frame(self, centered: array.array, now: float) -> None:
+        # Do not fill the bounded queue while the model is loading or unavailable.
+        if self._sound_status != "已就緒":
+            return
         rate = self.sample_rate
         if rate not in (16000, 32000, 48000):
             return
