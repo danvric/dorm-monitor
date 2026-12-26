@@ -73,7 +73,7 @@ git pull origin main
 
 Confirm that the app automatically selected the built-in Intel WASAPI microphone, then let it run continuously for 10–15 minutes during normal dorm use. It displays the acoustic state and records event transitions automatically; you do not need to press buttons when someone speaks, shouts, or the room becomes quiet. Inform housemates and obtain consent before testing in shared space.
 
-Each timeline row has an **Actual sound** column. Double-click it to enter labels such as roommate shouting, mouse click, desk knock, or game audio. You can label events live or fill them in later during the same run. Click **Copy Automatic Event Report** to include annotations with event timestamps, state totals, and resource usage. Annotations remain in memory only for the current run. The app does not record audio, transcribe speech, identify speakers, or upload audio.
+Each timeline row has an **Actual sound** column. Double-click it to enter labels such as roommate shouting, mouse click, desk knock, or game audio. If you hear a sound but no event appears, click **Mark Now** to add a manual marker, then annotate it. You can label events live or fill them in later during the same run. Click **Copy Automatic Event Report** to include annotations with event timestamps, state totals, and resource usage. Annotations remain in memory only for the current run. The app does not record audio, transcribe speech, identify speakers, or upload audio.
 
 **Full instructions and the report template:** [Phase 0 Testing Guide](docs/PHASE0-TESTING.md)
 
