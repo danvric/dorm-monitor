@@ -384,17 +384,21 @@ class AudioMonitor:
             return
 
         vad = None
-        if webrtcvad is not None and self.sample_rate in (8000, 16000, 32000, 48000):
+        if webrtcvad is None:
+            self.callback_warning = (
+                "找不到 WebRTC VAD 依賴。請關閉程序並重新執行 run_phase0.bat 安裝依賴。"
+            )
+        elif self.sample_rate not in (8000, 16000, 32000, 48000):
+            self.callback_warning = (
+                f"取樣率 {self.sample_rate} Hz 無法使用 WebRTC VAD；"
+                "請選擇支援 8/16/32/48 kHz 的麥克風輸入。"
+            )
+        else:
             try:
                 vad = webrtcvad.Vad(1)
                 self.vad_available = True
             except Exception as exc:
                 self.callback_warning = f"無法初始化 WebRTC VAD：{exc}"
-        else:
-            self.callback_warning = (
-                f"取樣率 {self.sample_rate} Hz 無法使用 WebRTC VAD；"
-                "請選擇支援 8/16/32/48 kHz 的麥克風輸入。"
-            )
 
         frame_sample_count = self.sample_rate * self.FRAME_DURATION_MS // 1000
         frame_byte_count = frame_sample_count * 2
