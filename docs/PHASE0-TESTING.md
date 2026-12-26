@@ -25,8 +25,8 @@ cd dorm-monitor
 
 首次啟動時，批次檔會：
 1. 使用已安裝的 Python 3.14 建立項目專用的 `.venv` 虛擬環境。
-2. 透過 pip 安裝 `sounddevice` 及其必要依賴。
-3. 啟動麥克風診斷窗口。
+2. 透過 pip 安裝 `sounddevice`、`webrtcvad-wheels` 及其依賴。
+3. 啟動自動聲音事件監測窗口。
 
 首次安裝依賴需要互聯網連線；依賴安裝完成後，DormMonitor Phase 0 本身不會發出網絡請求。不要把 `.venv` 提交到 Git。
 
@@ -34,25 +34,20 @@ cd dorm-monitor
 
 ### 3. 檢查並選擇麥克風
 
-- 先按「複製麥克風設備診斷」，再把剪貼簿內容貼回 ChatGPT。程式會列出全部輸入設備、音訊介面、預設設備及可用取樣率。
-- 這項診斷只查詢設備與檢查格式，不會啟動麥克風串流，也不會錄音。
-- 根據診斷結果，再選擇筆記本的實體內置麥克風。像 Microsoft Sound Mapper 或 Primary Sound Capture Driver 這類名稱通常是系統預設映射；同一支實體麥克風也可能因 MME、WASAPI 等音訊介面而出現多次。
-- 確認設備後，按「開始監測」。
-- 房間安靜時，保持約 20–30 秒，再按「記錄安靜基線」。
-- 正常音量說話約 20–30 秒，再按「記錄正常說話」。按鈕會記下當下的 RMS / Peak 讀值。
-- 測試完成後按「複製測試報告」，程式會把設備、取樣率、兩組讀值、CPU、RAM、監測時間及錯誤狀態整理好並複製到剪貼簿。直接回到 ChatGPT 貼上即可。
-- 不需要開始錄音；程序只在記憶體中處理短音訊區塊。
+- 先按「複製麥克風設備診斷」，把剪貼簿內容貼回 ChatGPT，確認內置麥克風設備。
+- 選擇筆記本內置麥克風。你目前應選擇 `[9] 麥克風陣列（Intel Smart Sound Technology）— Windows WASAPI`，取樣率應為 48,000 Hz。
+- 按「開始監測」。程式會自動分析，不需要你在舍友說話或安靜時按任何標記按鈕。
+- 「即時聲音狀態」會自動顯示：安靜、一般人聲、高音量人聲（疑似喊叫）、其他噪音或分析不可用。
+- 「自動事件時間線」會記錄每次狀態切換的開始時間、結束時間、持續秒數及訊號峰值。
+- 測試結束後按「複製自動事件報告」，把完整結果貼回 ChatGPT。即使先按「停止監測」，本次視窗內的事件記錄仍可複製。
 
-### 4. 做四組測試
+### 4. 做一次真實環境測試
 
-每組約 20–30 秒即可。先測自己的聲音，不需要刻意錄製舍友聲音；在共享空間測試環境聲音前，先告知同住者並取得同意。
-
-1. **安靜基線**：房間相對安靜時，觀察 RMS、Peak 和頻譜。
-2. **近距離人聲**：在筆記本旁正常說幾句話，觀察讀值變化。
-3. **距離測試**：在預計筆記本擺放位置與常見說話距離測試正常音量。
-4. **背景噪聲**：觀察筆記本風扇或其他持續噪聲是否形成穩定頻譜峰值。
-
-不需要大喊，也不需要故意製造極端噪音。
+- 在宿舍正常使用時，讓程式連續運行 10–15 分鐘。你無須守在電腦旁，也無須預測舍友什麼時候說話。
+- 測試期間可以觀察即時狀態，但不要手動標記每次說話或尖叫；程式會自動記錄時間線。
+- 在共享宿舍測試前，先告知同住者並取得同意。測試無須刻意誘發大喊或尖叫。
+- 遊戲音效、影片、音樂可能被 VAD 誤判成人聲。這次測試的重點是檢查漏報、誤報及事件時間是否貼近實際情況。
+- 不需要錄音，也不要將舍友聲音檔案傳給我。
 
 ### 5. 檢查資源消耗
 
@@ -67,40 +62,17 @@ cd dorm-monitor
 
 ## 測試完成後請回報
 
-不用整理成文章，直接複製下面的模板，填入窗口顯示的數值後傳回即可。Python 版本已知，已預填。
+按「複製自動事件報告」，直接把剪貼簿內容貼回這裡。報告會自動包含監測時長、狀態累計時間、每段事件的開始／結束時間、VAD 人聲活動比例、峰值、CPU、RAM 和錯誤提示。
 
-~~~text
-DormMonitor Phase 0 測試回報
-
-Python 版本：3.14.8
-麥克風設備名稱：
-取樣率：
-
-安靜時 RMS（約略範圍）：
-正常說話時 RMS（約略範圍）：
-正常說話時 Peak（約略範圍）：
-
-監測 5 分鐘後的程序 CPU：
-監測 5 分鐘後的程序 RAM：
-筆記本風扇變化（沒有變化／稍微變大／明顯變大）：
-
-丟棄音訊區塊數：
-波形與頻譜觀察：
-錯誤訊息（沒有請填「無」）：
-
-補充：
-~~~
-
-**怎樣填：**「安靜時」和「正常說話時」各觀察約 20–30 秒，填入大致上下限即可。CPU 和 RAM 看程序窗口底部；風扇變化以啟動前後的主觀差異記錄即可。若方便，可以附上 DormMonitor 窗口截圖，但不要提供音訊檔案。
-
-不需要提供音訊檔案，也不要把任何舍友錄音上傳到 GitHub。
+請額外告訴我兩件事：實際有明顯說話或喊叫時，程式是否切換到人聲狀態；你觀察到安靜時，程式是否仍持續報成人聲或噪音。
 
 ## 重要說明
 
 - dBFS 是數碼音訊相對電平，不是經聲壓計校準的 dB SPL。
-- 此版本只做音訊訊號量測、波形與頻譜顯示；**沒有 VAD、機器學習分類或人體存在判斷**。
-- 頻譜只作初步觀察，不足以單獨判斷聲音來源。
-- Phase 0 的目的是確認麥克風可用性和程序資源成本，不是判斷舍友是否在場。
+- 此版本使用 WebRTC VAD 推測人聲活動，並依人聲活動與相對背景電平區分一般人聲和高音量人聲；這是初步聲學判斷，尚未經你的宿舍環境驗證。
+- 「高音量人聲（疑似喊叫）」不代表程式已可靠識別尖叫。VAD 也可能把遊戲聲、電視或音樂誤判成人聲。
+- 程式只在本機記錄事件時間與數值摘要，不錄音、不轉錄談話、不識別說話者、不上傳音訊。
+- 麥克風只能估計聲音環境，不能判斷房間是否有人。
 
 ---
 
@@ -127,8 +99,8 @@ Double-click `run_phase0.bat` in the project root.
 
 On first launch, the batch file will:
 1. Create a project-local `.venv` using the installed Python 3.14.
-2. Install `sounddevice` and its required dependencies with pip.
-3. Launch the microphone diagnostic window.
+2. Install `sounddevice`, `webrtcvad-wheels`, and their dependencies with pip.
+3. Launch the automatic audio-event monitoring window.
 
 The first dependency installation requires internet access. After installation, DormMonitor Phase 0 itself makes no network requests. Do not commit the `.venv` folder.
 
@@ -136,25 +108,20 @@ If Windows displays a microphone privacy prompt, allow desktop apps to use the m
 
 ### 3. Inspect and select the microphone
 
-- First click **Copy Microphone Device Diagnostics**, then paste the clipboard contents into ChatGPT. The report lists all input devices, host APIs, default devices, and supported sample rates.
-- This diagnostic only queries devices and checks supported formats. It does not open a microphone stream or record audio.
-- Use the report to identify the laptop's physical built-in microphone. Names such as Microsoft Sound Mapper or Primary Sound Capture Driver are usually system-default mappings. The same physical microphone may also appear more than once through MME, WASAPI, or other host APIs.
-- After identifying the device, select it and click **Start Monitoring**.
-- In a quiet room, wait 20–30 seconds and click **Record Quiet Baseline**.
-- Speak at a normal volume for 20–30 seconds, then click **Record Normal Speech**. Each button captures the current RMS / peak reading.
-- When finished, click **Copy Test Report**. The app copies the device, sample rate, recorded readings, CPU, RAM, elapsed time, and error status to the clipboard. Paste it into ChatGPT.
-- This is not an audio recorder. Short audio blocks are processed in memory only.
+- First click **Copy Microphone Device Diagnostics** and paste the clipboard contents into ChatGPT to confirm the built-in microphone.
+- Select the laptop's built-in microphone. For the device list previously provided, use `[9] Intel Smart Sound Technology Microphone Array — Windows WASAPI`; its supported rate is 48,000 Hz.
+- Click **Start Monitoring**. The app analyzes continuously; you do not need to press a button when a roommate speaks or when the room becomes quiet.
+- **Live Acoustic State** changes automatically between Quiet, Normal Speech, High-Volume Speech (possible shouting), Other Noise, and Analysis Unavailable.
+- **Automatic Event Timeline** records each state transition with its start time, end time, duration, and peak level.
+- At the end, click **Copy Automatic Event Report** and paste it into ChatGPT. You can also stop monitoring first; this session's event history remains available in the window.
 
-### 4. Run four tests
+### 4. Test in the real environment
 
-Each test can last about 20–30 seconds. Start with your own voice; do not deliberately record roommates. Inform housemates and obtain consent before testing environmental sounds in the shared room.
-
-1. **Quiet baseline:** inspect RMS, peak, and spectrum while the room is relatively quiet.
-2. **Nearby speech:** say a few normal sentences near the laptop and observe the change.
-3. **Distance test:** speak normally from the expected laptop placement and typical speaking distance.
-4. **Background noise:** inspect whether the laptop fan or another continuous noise creates stable spectral peaks.
-
-There is no need to shout or generate extreme noise.
+- Run the app continuously for 10–15 minutes during normal dorm use. You do not need to stay beside the laptop or anticipate when someone will speak.
+- You may watch the live state, but do not manually mark each speech or shouting event; the program records the timeline automatically.
+- Inform housemates and obtain their consent before testing in the shared dormitory. Do not provoke shouting or screams for the test.
+- Game effects, videos, and music may be mistaken for speech by VAD. The purpose of this test is to measure missed events, false positives, and whether event timestamps match what actually happened.
+- No recording is needed. Do not send roommate audio files.
 
 ### 5. Check resource usage
 
@@ -169,21 +136,14 @@ No audio file is written. Clicking **Stop Monitoring** closes the microphone str
 
 ## Report back after testing
 
-Please provide:
+Click **Copy Automatic Event Report** and paste the clipboard contents here. It automatically includes monitoring duration, time spent in each state, event start/end times, VAD speech-activity ratio, peak levels, CPU, RAM, and warnings.
 
-- Selected microphone device name.
-- Displayed sample rate.
-- Approximate RMS dBFS range in a quiet room.
-- Approximate RMS / peak range during normal speech.
-- Approximate application CPU and RAM usage.
-- Whether the laptop fan became noticeably louder.
-- Any error message or screenshot.
-
-Do not provide audio files, and do not upload roommate recordings to GitHub.
+Also tell me two things: when clear speech or shouting actually happened, did the app switch to a speech state; while the room seemed quiet, did it keep reporting speech or noise?
 
 ## Important notes
 
 - dBFS is a digital relative level, not calibrated dB SPL.
-- This version measures audio signals and displays a waveform and spectrum. **It does not include VAD, machine-learning classification, or human-presence detection.**
-- The spectrum is for initial inspection and cannot independently identify a sound source.
-- Phase 0 validates microphone feasibility and application resource usage. It does not determine whether a roommate is present.
+- This version uses WebRTC VAD to estimate speech activity and compares speech level with the recent background level to flag high-volume speech. This is a preliminary acoustic estimate and has not yet been validated in your dormitory.
+- **High-Volume Speech (possible shouting)** does not mean the app can reliably identify screams. Game audio, television, and music may also be mistaken for speech.
+- The app keeps only event timestamps and numerical summaries locally. It does not record audio, transcribe conversations, identify speakers, or upload audio.
+- A microphone can estimate acoustic conditions; it cannot determine whether the room is occupied.
