@@ -26,9 +26,9 @@ if not exist ".venv\Scripts\python.exe" (
     )
 )
 
-".venv\Scripts\python.exe" -c "import sounddevice" >nul 2>&1
+".venv\Scripts\python.exe" -c "import sounddevice, webrtcvad" >nul 2>&1
 if errorlevel 1 (
-    echo Installing the Phase 0 dependency...
+    echo Installing Phase 0 dependencies...
     ".venv\Scripts\python.exe" -m pip install -r requirements.txt
     if errorlevel 1 (
         echo Dependency installation failed. Check your internet connection and try again.
