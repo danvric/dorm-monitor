@@ -80,8 +80,8 @@ At the end, click **Copy Automatic Event Report** to get event timestamps, time 
 
 | Phase | Scope | Status |
 |---|---|---|
-| Phase 0 | Microphone, level, waveform, spectrum, and resource diagnostics | Initial runtime test complete; acoustic performance not yet validated |
-| Phase 1 | Lightweight DSP, noise-floor baseline, and VAD | Not started |
+| Phase 0 | Automatic Intel WASAPI microphone selection, VAD event timeline, and input-quality diagnostics | Prototype integrated; dormitory accuracy pending validation |
+| Phase 1 | Acoustic threshold calibration and false/missed-event reduction | Pending field-test results |
 | Phase 2 | Lightweight machine-learning sound classification and probability calibration | Planned |
 | Phase 3 | Optional human-presence sensor (for example, mmWave) | Planned; not required |
 | Phase 4 | Mobile status page and notifications | To be evaluated after campus network rules are checked |
