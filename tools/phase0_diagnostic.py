@@ -55,6 +55,7 @@ class AudioMonitor:
         self._recent_frames: deque[dict[str, Any]] = deque(maxlen=25)
         self._noise_levels: deque[float] = deque(maxlen=1500)
         self._events: deque[dict[str, Any]] = deque(maxlen=self.EVENT_HISTORY_LIMIT)
+        self._next_event_id = 1
         self._totals: dict[str, float] = {
             "安靜": 0.0,
             "一般人聲": 0.0,
@@ -370,6 +371,8 @@ class AudioMonitor:
             self._close_current_event_locked(now)
             self._current_state = state
             self._current_event = {
+                "id": self._next_event_id,
+                "annotation": "",
                 "state": state,
                 "start_clock": time.strftime("%H:%M:%S"),
                 "end_clock": "進行中",
@@ -387,6 +390,7 @@ class AudioMonitor:
                 "closed": False,
             }
             self._events.append(self._current_event)
+            self._next_event_id += 1
         elif self._current_event is not None:
             self._current_event["duration"] = max(
                 0.0, now - float(self._current_event["start_monotonic"])
@@ -481,6 +485,7 @@ class AudioMonitor:
         self._recent_frames.clear()
         self._noise_levels.clear()
         self._events.clear()
+        self._next_event_id = 1
         self._totals = {
             "安靜": 0.0,
             "一般人聲": 0.0,
@@ -657,6 +662,8 @@ class AudioMonitor:
             self._close_current_event_locked(now)
             self._current_state = "分析不可用"
             self._current_event = {
+                "id": self._next_event_id,
+                "annotation": "",
                 "state": "分析不可用",
                 "start_clock": time.strftime("%H:%M:%S"),
                 "end_clock": "進行中",
@@ -668,6 +675,7 @@ class AudioMonitor:
                 "closed": False,
             }
             self._events.append(self._current_event)
+            self._next_event_id += 1
 
     def _dc_summary_locked(self) -> dict[str, float]:
         blocks = self._dc_blocks
@@ -706,6 +714,15 @@ class AudioMonitor:
             metrics["total_samples"] = float(self._total_samples)
             samples = list(self._history)
         return metrics, samples, self._dropped_blocks
+
+    def set_event_annotation(self, event_id: int, annotation: str) -> bool:
+        """Attach a user-provided note to one event in the current session."""
+        with self._lock:
+            for event in self._events:
+                if int(event.get("id", -1)) == event_id:
+                    event["annotation"] = annotation.strip()
+                    return True
+        return False
 
     def event_snapshot(
         self,
@@ -876,6 +893,7 @@ class DormMonitorApp:
         self._last_memory: float | None = None
         self._selected_device_name = ""
         self._last_event_render_signature = ""
+        self._note_editor: ttk.Entry | None = None
 
         self.root.title(APP_TITLE)
         self.root.geometry("960x780")
@@ -976,25 +994,47 @@ class DormMonitorApp:
                 side="left", padx=(0, 20)
             )
 
-        events_box = ttk.LabelFrame(outer, text="自動事件時間線（最近 30 段；自動記錄狀態切換）", padding=8)
+        events_box = ttk.LabelFrame(
+            outer,
+            text="自動事件時間線（最近 30 段；雙擊最後一欄即可標註實際情況）",
+            padding=8,
+        )
         events_box.pack(fill="both", expand=True, pady=(0, 8))
         event_frame = ttk.Frame(events_box)
         event_frame.pack(fill="both", expand=True)
-        self.event_text = tk.Text(
+        cols = ("start", "end", "duration", "state", "peak", "note")
+        self.event_tree = ttk.Treeview(
             event_frame,
+            columns=cols,
+            show="headings",
             height=9,
-            wrap="none",
-            state="disabled",
-            font=("Consolas", 9),
-            bg="#101923",
-            fg="#dce6ef",
-            insertbackground="#ffffff",
-            relief="flat",
+            selectmode="browse",
         )
-        self.event_text.pack(side="left", fill="both", expand=True)
-        event_scroll = ttk.Scrollbar(event_frame, orient="vertical", command=self.event_text.yview)
+        heads = {
+            "start": ("開始", 76, "center"),
+            "end": ("結束", 76, "center"),
+            "duration": ("時長", 62, "center"),
+            "state": ("自動判斷", 180, "w"),
+            "peak": ("事件最大 Peak", 112, "center"),
+            "note": ("實際情況（雙擊填寫）", 330, "w"),
+        }
+        for col, (title, width, anchor) in heads.items():
+            self.event_tree.heading(col, text=title)
+            self.event_tree.column(col, width=width, minwidth=55, anchor=anchor, stretch=(col == "note"))
+        self.event_tree.pack(side="left", fill="both", expand=True)
+        event_scroll = ttk.Scrollbar(
+            event_frame,
+            orient="vertical",
+            command=self.event_tree.yview,
+        )
         event_scroll.pack(side="right", fill="y")
-        self.event_text.configure(yscrollcommand=event_scroll.set)
+        self.event_tree.configure(yscrollcommand=event_scroll.set)
+        self.event_tree.bind("<Double-1>", self._edit_event_note)
+        ttk.Label(
+            events_box,
+            text="例：室友喊叫、普通說話、滑鼠重擊、敲桌、鍵盤、遊戲音效、音樂、風扇、無法判斷。標註只保留在本次監測中，複製報告時一併輸出。",
+            foreground="#536273",
+        ).pack(anchor="w", pady=(5, 0))
 
         waveform_box = ttk.LabelFrame(outer, text="即時波形（最近 2048 個取樣點）", padding=8)
         waveform_box.pack(fill="x", pady=(0, 4))
@@ -1289,6 +1329,8 @@ class DormMonitorApp:
         self.rate_var.set(f"取樣率：{rate:,} Hz")
         self._selected_device_name = selected
         self._last_event_render_signature = ""
+        for item in self.event_tree.get_children():
+            self.event_tree.delete(item)
         self.state_var.set("分析中")
         self.state_detail_var.set("正在建立背景噪聲基線並自動分析人聲活動。")
         self._render_event_log()
@@ -1296,32 +1338,91 @@ class DormMonitorApp:
         self.start_button.configure(state="disabled")
         self.stop_button.configure(state="normal")
 
-    def _render_event_log(self) -> None:
-        _state, _duration, events, _totals = self.monitor.event_snapshot()
-        lines: list[str] = []
-        for event in events[-30:]:
-            duration = float(event.get("duration", 0.0))
-            end_clock = str(event.get("end_clock", ""))
-            state = str(event.get("state", ""))
-            lines.append(
-                f"{event.get('start_clock', '--:--:--')}  {end_clock:>8}  "
-                f"{duration:5.0f}s  {state:<22}  "
-                f"峰值 {float(event.get('max_peak_dbfs', -160.0)):6.1f} dBFS"
-            )
-        if not lines:
-            lines = ["尚未產生事件。開始監測後，程式會自動記錄安靜、人聲及噪音狀態。"]
-
-        content = "\n".join(lines)
-        signature = content
-        if signature == self._last_event_render_signature:
+    def _edit_event_note(self, event: Any) -> None:
+        item = self.event_tree.identify_row(event.y)
+        column = self.event_tree.identify_column(event.x)
+        if not item or column != "#6":
             return
 
-        self.event_text.configure(state="normal")
-        self.event_text.delete("1.0", "end")
-        self.event_text.insert("1.0", content)
-        self.event_text.see("end")
-        self.event_text.configure(state="disabled")
-        self._last_event_render_signature = signature
+        box = self.event_tree.bbox(item, column)
+        if not box:
+            return
+        x, y, width, height = box
+        current = self.event_tree.set(item, "note")
+        if current == "雙擊輸入實際情況":
+            current = ""
+
+        if self._note_editor is not None:
+            try:
+                self._note_editor.destroy()
+            except tk.TclError:
+                pass
+
+        editor = ttk.Entry(self.event_tree)
+        self._note_editor = editor
+        editor.insert(0, current)
+        editor.select_range(0, "end")
+        editor.place(x=x, y=y, width=width, height=height)
+        editor.focus_set()
+
+        finished = False
+
+        def finish(save: bool = True) -> None:
+            nonlocal finished
+            if finished:
+                return
+            finished = True
+            value = editor.get().strip()
+            try:
+                editor.destroy()
+            except tk.TclError:
+                pass
+            self._note_editor = None
+            if not save:
+                return
+            event_id = int(item)
+            self.monitor.set_event_annotation(event_id, value)
+            self.event_tree.set(
+                item,
+                "note",
+                value if value else "雙擊輸入實際情況",
+            )
+            self.status_var.set("標註已加入本次測試報告")
+
+        editor.bind("<Return>", lambda _e: finish(True))
+        editor.bind("<Escape>", lambda _e: finish(False))
+        editor.bind("<FocusOut>", lambda _e: finish(True))
+
+    def _render_event_log(self) -> None:
+        _state, _duration, events, _totals = self.monitor.event_snapshot()
+        visible = events[-30:]
+        wanted: set[str] = set()
+        added = False
+
+        for event in visible:
+            event_id = int(event.get("id", 0))
+            item = str(event_id)
+            wanted.add(item)
+            values = (
+                str(event.get("start_clock", "--:--:--")),
+                str(event.get("end_clock", "")),
+                f"{float(event.get('duration', 0.0)):.1f}s",
+                str(event.get("state", "")),
+                f"{float(event.get('max_peak_dbfs', -160.0)):.1f} dBFS",
+                str(event.get("annotation", "")) or "雙擊輸入實際情況",
+            )
+            if self.event_tree.exists(item):
+                self.event_tree.item(item, values=values)
+            else:
+                self.event_tree.insert("", "end", iid=item, values=values)
+                added = True
+
+        for item in self.event_tree.get_children():
+            if item not in wanted:
+                self.event_tree.delete(item)
+
+        if added and visible:
+            self.event_tree.see(str(int(visible[-1].get("id", 0))))
 
     def copy_test_report(self) -> None:
         metrics, _samples, dropped = self.monitor.snapshot()
@@ -1354,7 +1455,8 @@ class DormMonitorApp:
                 f"窗口內最長連續人聲 {float(event.get('max_speech_run_ms', 0.0)):.0f} ms | "
                 f"事件內最長連續人聲 {float(event.get('max_continuous_speech_ms', 0.0)):.0f} ms | "
                 f"Crest {float(event.get('max_speech_crest_db', 0.0)):.1f} dB | "
-                f"疑似瞬態幀 {float(event.get('max_impulse_ratio', 0.0)) * 100:.0f}%"
+                f"疑似瞬態幀 {float(event.get('max_impulse_ratio', 0.0)) * 100:.0f}% | "
+                f"實際情況：{str(event.get('annotation', '')).strip() or '未標註'}"
             )
 
         report = [
