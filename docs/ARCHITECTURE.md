@@ -72,14 +72,14 @@ PIR 可作低價比較方案，但對長時間靜坐的人可能沒有持續觸�
 
 ### 3.1 輸入與緩衝
 
-- 由使用者明確選擇內置麥克風設備。
+- 依設備名稱與音訊介面自動選擇 Intel Smart Sound Technology 內置麥克風陣列的 WASAPI 輸入；設備索引不固定硬編碼。
 - 以短區塊串流讀取音訊，在記憶體中即時處理。
 - 不將原始音訊寫入檔案、資料庫、日誌或網絡。
 - 輸入設備斷開、權限被拒絕或串流溢出時，狀態設為 unknown 並顯示錯誤。
 
 ### 3.2 音量特徵
 
-計算 RMS 與 peak，並可轉成 dBFS：
+先估計並移除每個短音訊區塊的直流偏移，再計算 AC RMS 與 peak，並可轉成 dBFS；同時統計達到 int16 上下限的削波樣本比例：
 
     dBFS = 20 × log10(RMS + ε)
 
@@ -87,7 +87,7 @@ PIR 可作低價比較方案，但對長時間靜坐的人可能沒有持續觸�
 
 ### 3.3 語音活動檢測
 
-目前原型使用 WebRTC VAD。VAD 用於估計 20 ms 音訊片段是否像語音，並以連續窗口計算人聲活動比例。
+目前原型使用 WebRTC VAD Mode 2。VAD 用於估計 20 ms 音訊片段是否像語音，並以連續窗口計算人聲活動比例；另要求至少 80 ms 的連續 VAD 人聲活動，降低滑鼠點擊等短促瞬態造成的誤報。較高的 VAD aggressiveness 可減少誤報，但也可能漏掉較弱的人聲，因此仍需現場驗證。
 
 VAD 只能給出「疑似人聲活動」線索，不識別語音內容或說話者。遊戲音效、電視、影片和音樂可能造成誤判。
 
@@ -249,7 +249,7 @@ This is not traffic forwarding, hotspot sharing, or network bridging. Each devic
 
 ### 3.1 Input and buffering
 
-- Let the user explicitly select the built-in microphone.
+- Automatically select the built-in Intel Smart Sound Technology microphone array through WASAPI by matching its name and host API.
 - Read short audio blocks and process them in memory.
 - Never write raw audio to files, databases, logs, or network requests.
 - If the device disconnects, permission is denied, or the stream overflows, set the state to unknown and show an error.
@@ -264,7 +264,7 @@ This is a digital level relative to full scale, not calibrated dB SPL. Windows m
 
 ### 3.3 Voice Activity Detection
 
-The current prototype uses WebRTC VAD. It estimates whether each 20 ms audio frame resembles speech and calculates speech activity over rolling windows.
+The current prototype uses WebRTC VAD Mode 2. It estimates whether each 20 ms audio frame resembles speech and calculates speech activity over rolling windows; it also requires at least 80 ms of continuous VAD-positive frames to reduce false detections from brief transients such as mouse clicks. Higher VAD aggressiveness can reduce false positives but may also miss quieter speech, so field validation remains necessary.
 
 VAD provides evidence of likely speech activity; it does not recognize speech content or identify speakers. Game effects, television, videos, and music may cause false positives.
 
