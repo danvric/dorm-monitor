@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#111827">
+<title>DormMonitor</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#111827;color:#e5e7eb;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh;display:grid;place-items:center;padding:20px}
+main{width:min(100%,440px);background:#1f2937;border:1px solid #374151;border-radius:20px;padding:26px;box-shadow:0 18px 60px #0005}
+h1{font-size:23px;margin:0 0 8px}
+.muted{color:#9ca3af;font-size:14px;line-height:1.6}
+#state{font-size:29px;font-weight:750;margin:30px 0 8px}
+#detail{color:#9ca3af;font-size:14px;line-height:1.6;min-height:44px}
+input{width:100%;padding:14px;border-radius:10px;border:1px solid #4b5563;background:#111827;color:#fff;margin:18px 0 10px;font-size:16px}
+button{padding:12px 16px;border:0;border-radius:10px;background:#d1d5db;color:#111827;font-weight:700;font-size:14px}
+button.secondary{background:transparent;color:#9ca3af;border:1px solid #4b5563;margin-left:8px}
+.row{display:flex;justify-content:space-between;gap:12px;margin-top:20px;padding-top:15px;border-top:1px solid #374151;font-size:13px;color:#9ca3af}
+.hidden{display:none}
+</style>
+<script src="./config.js"></script>
+</head>
+<body>
+<main>
+<h1>DormMonitor</h1>
+<div class="muted">宿舍即時環境狀態</div>
+<div id="state">等待連線</div>
+<div id="detail">輸入狀態讀取碼，連線後自動更新。</div>
+<div id="login">
+<input id="key" type="password" autocomplete="off" placeholder="狀態讀取碼">
+<button id="connect">連線</button>
+</div>
+<div id="tools" class="hidden">
+<button id="refresh">立即更新</button>
+<button id="logout" class="secondary">登出</button>
+</div>
+<div class="row"><span>最後更新</span><span id="time">—</span></div>
+<div class="row"><span>安靜時長</span><span id="quiet">—</span></div>
+<div class="row"><span>連線狀態</span><span id="net">未連線</span></div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const cfg = window.DM_CONFIG || {};
+const saved = localStorage.getItem("dm_read_key") || "";
+$("key").value = saved;
+
+function fmt(sec) {
+  sec = Math.max(0, Math.floor(sec));
+  return String(Math.floor(sec / 60)).padStart(2, "0") + ":" + String(sec % 60).padStart(2, "0");
+}
+function paint(title, detail) {
+  $("state").textContent = title;
+  $("detail").textContent = detail;
+}
+function setConnected(on) {
+  $("login").classList.toggle("hidden", on);
+  $("tools").classList.toggle("hidden", !on);
+}
+async function poll() {
+  const key = localStorage.getItem("dm_read_key") || "";
+  if (!key) {
+    setConnected(false);
+    paint("等待連線", "輸入狀態讀取碼，連線後自動更新。");
+    $("net").textContent = "未連線";
+    return;
+  }
+  if (!cfg.url || !cfg.api_key) {
+    paint("尚未配置", "網站缺少 config.js，請先完成本機部署設定。");
+    $("net").textContent = "配置錯誤";
+    return;
+  }
+  try {
+    const response = await fetch(cfg.url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer " + cfg.api_key
+      },
+      body: JSON.stringify({p_key: key}),
+      cache: "no-store"
+    });
+    const data = await response.json();
+    if (!response.ok || !data.ok) throw new Error(data.message || data.error || ("HTTP " + response.status));
+    const row = data.status;
+    if (!row) {
+      paint("尚無資料", "宿舍電腦尚未成功上傳狀態。");
+      $("net").textContent = "已連線";
+      return;
+    }
+    const updated = Date.parse(row.updated_at);
+    const age = Math.max(0, Date.now() - updated);
+    $("time").textContent = Number.isFinite(updated) ? new Date(updated).toLocaleTimeString() : "時間未知";
+    $("net").textContent = "已連線";
+    if (!Number.isFinite(age) || age > 150000) {
+      paint("設備離線", "最後心跳超過 2 分 30 秒。");
+      $("quiet").textContent = "—";
+      return;
+    }
+    const q = row.state === "quiet" ? Number(row.quiet_seconds) + age / 1000 : 0;
+    $("quiet").textContent = row.state === "quiet" ? fmt(q) : "計時已重置";
+    const labels = {
+      quiet: q >= 300 ? "可以回宿舍" : "安靜觀察中",
+      speech: "有人聲（一般音量）",
+      loud: "吵鬧（疑似大聲喊叫）",
+      noise: "有較大聲音",
+      unavailable: "無法判斷"
+    };
+    const details = {
+      quiet: q >= 300 ? "已連續安靜至少 5 分鐘。" : "正在累積安靜時間，滿 5 分鐘後提示。",
+      speech: "檢測到一般人聲。",
+      loud: "檢測到持續高音量人聲。",
+      noise: "檢測到明顯聲音。",
+      unavailable: "本機分析目前不可用。"
+    };
+    paint(labels[row.state] || "未知狀態", details[row.state] || "");
+  } catch (error) {
+    paint("連線失敗", String(error.message || error));
+    $("net").textContent = "請檢查網絡或讀取碼";
+  }
+}
+$("connect").addEventListener("click", async () => {
+  const key = $("key").value.trim();
+  if (key.length < 32) {
+    paint("讀取碼格式錯誤", "請從電腦 cloud_config.json 複製 read_key。");
+    return;
+  }
+  localStorage.setItem("dm_read_key", key);
+  setConnected(true);
+  await poll();
+});
+$("refresh").addEventListener("click", poll);
+$("logout").addEventListener("click", () => {
+  localStorage.removeItem("dm_read_key");
+  $("key").value = "";
+  $("time").textContent = "—";
+  $("quiet").textContent = "—";
+  setConnected(false);
+  poll();
+});
+setConnected(Boolean(saved));
+poll();
+setInterval(poll, 30000);
+</script>
+</body>
+</html>
