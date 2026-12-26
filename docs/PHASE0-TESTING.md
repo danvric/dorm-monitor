@@ -32,11 +32,12 @@ cd dorm-monitor
 
 如果 Windows 顯示麥克風隱私權提示，允許桌面應用程式使用麥克風。也可到「設定 → 隱私權與安全性 → 麥克風」檢查桌面應用程式權限。
 
-### 3. 選擇麥克風
+### 3. 檢查並選擇麥克風
 
-- 在「輸入設備」下拉框選擇筆記本內置麥克風。
-- 優先選擇名稱包含 Microphone、Internal Mic 或筆記本音訊裝置的項目。
-- 按「開始監測」。
+- 先按「複製麥克風設備診斷」，再把剪貼簿內容貼回 ChatGPT。程式會列出全部輸入設備、音訊介面、預設設備及可用取樣率。
+- 這項診斷只查詢設備與檢查格式，不會啟動麥克風串流，也不會錄音。
+- 根據診斷結果，再選擇筆記本的實體內置麥克風。像 Microsoft Sound Mapper 或 Primary Sound Capture Driver 這類名稱通常是系統預設映射；同一支實體麥克風也可能因 MME、WASAPI 等音訊介面而出現多次。
+- 確認設備後，按「開始監測」。
 - 房間安靜時，保持約 20–30 秒，再按「記錄安靜基線」。
 - 正常音量說話約 20–30 秒，再按「記錄正常說話」。按鈕會記下當下的 RMS / Peak 讀值。
 - 測試完成後按「複製測試報告」，程式會把設備、取樣率、兩組讀值、CPU、RAM、監測時間及錯誤狀態整理好並複製到剪貼簿。直接回到 ChatGPT 貼上即可。
@@ -133,11 +134,12 @@ The first dependency installation requires internet access. After installation, 
 
 If Windows displays a microphone privacy prompt, allow desktop apps to use the microphone. You can also check **Settings → Privacy & security → Microphone**.
 
-### 3. Select the microphone
+### 3. Inspect and select the microphone
 
-- Select the laptop's built-in microphone from the input-device list.
-- Prefer an entry named Microphone, Internal Mic, or the laptop's audio device.
-- Click **Start Monitoring**.
+- First click **Copy Microphone Device Diagnostics**, then paste the clipboard contents into ChatGPT. The report lists all input devices, host APIs, default devices, and supported sample rates.
+- This diagnostic only queries devices and checks supported formats. It does not open a microphone stream or record audio.
+- Use the report to identify the laptop's physical built-in microphone. Names such as Microsoft Sound Mapper or Primary Sound Capture Driver are usually system-default mappings. The same physical microphone may also appear more than once through MME, WASAPI, or other host APIs.
+- After identifying the device, select it and click **Start Monitoring**.
 - In a quiet room, wait 20–30 seconds and click **Record Quiet Baseline**.
 - Speak at a normal volume for 20–30 seconds, then click **Record Normal Speech**. Each button captures the current RMS / peak reading.
 - When finished, click **Copy Test Report**. The app copies the device, sample rate, recorded readings, CPU, RAM, elapsed time, and error status to the clipboard. Paste it into ChatGPT.
