@@ -25,9 +25,10 @@ DormMonitor 的目的是幫助使用者了解宿舍環境是否適合工作，�
 
 1. 音訊由筆記本內置麥克風輸入。
 2. 只在本機記憶體中短暫處理。
-3. 計算 RMS、peak、頻譜特徵及 VAD 結果。
-4. 原始音訊立即丟棄，不寫入檔案、不放入日誌。
-5. 若未來啟用雲端，只傳送必要的分類狀態與時間戳。
+3. 計算 RMS、peak、VAD 結果及聲音事件時間摘要。
+4. 原始音訊立即丟棄，不寫入檔案、不放入日誌；事件時間和數值摘要只保留在本次程序的記憶體中。
+5. 使用者主動複製報告時，才將數值摘要與事件時間放入剪貼簿；程序關閉後不保留本機歷史檔案。
+6. 若未來啟用雲端，只傳送必要的分類狀態與時間戳。
 
 預設測試不錄音。任何例外測試若需要錄製樣本，必須另行取得涉及人員的明確同意，並設置清楚的保存和刪除期限。
 
@@ -134,9 +135,10 @@ Default workflow:
 
 1. Audio comes from the laptop's built-in microphone.
 2. It is processed briefly in local memory only.
-3. RMS, peak, spectral features, and VAD output are calculated.
-4. Raw audio is immediately discarded and is not written to files or logs.
-5. If cloud sync is enabled in the future, only necessary state classifications and timestamps are sent.
+3. RMS, peak, VAD output, and acoustic-event timestamps are calculated.
+4. Raw audio is immediately discarded and is not written to files or logs; event timestamps and numerical summaries remain only in the current process memory.
+5. The user must explicitly copy a report before numerical summaries and event timestamps are placed on the clipboard. No local history file remains after the process closes.
+6. If cloud sync is enabled in the future, only necessary state classifications and timestamps are sent.
 
 Default testing does not record audio. Any exceptional test that requires sample recordings needs separate explicit consent from everyone involved, along with a clear retention and deletion period.
 
