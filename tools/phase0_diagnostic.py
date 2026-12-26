@@ -200,6 +200,7 @@ class AudioMonitor:
                     "speech": speech,
                     "rms_dbfs": rms_dbfs,
                     "peak_dbfs": peak_dbfs,
+                    "crest_db": peak_dbfs - rms_dbfs,
                     "dc_offset_fs": (dc_offset / 32768.0) * 100.0,
                     "time": now,
                 }
@@ -251,25 +252,66 @@ class AudioMonitor:
             )
             loud_noise_peak = max(float(frame["rms_dbfs"]) for frame in noise_frames)
 
-        voice_active = (
-            speech_count >= 6
-            and speech_ratio >= 0.24
-            and max_speech_run >= 4
-        )
         voice_delta = voice_level - noise_floor if noise_floor is not None else 0.0
+        speech_crest = [
+            float(frame.get("crest_db", 0.0))
+            for frame in speech_frames
+        ]
+        median_speech_crest = self._median(speech_crest)
+        impulse_frames = [
+            frame for frame in speech_frames
+            if float(frame.get("crest_db", 0.0)) >= 18.0
+        ]
+        impulse_ratio = len(impulse_frames) / len(speech_frames) if speech_frames else 0.0
+        impulse_peak = (
+            max(float(frame["peak_dbfs"]) for frame in impulse_frames)
+            if impulse_frames else -160.0
+        )
+
+        # A short, high-crest VAD burst is more likely to be a tap/click than speech.
+        # Sustained speech (>= 240 ms) bypasses this transient filter.
+        impulse_like = (
+            speech_count >= 4
+            and max_speech_run < 12
+            and median_speech_crest >= 16.0
+            and impulse_ratio >= 0.50
+        )
+        impulse_loud = (
+            impulse_like
+            and (
+                noise_floor is None
+                or impulse_peak >= noise_floor + 10.0
+            )
+        )
+
+        # Tighten speech gates: a single knock should not pass on 80-140 ms of VAD.
+        voice_active = (
+            not impulse_like
+            and speech_count >= 9
+            and speech_ratio >= 0.36
+            and max_speech_run >= 8
+        )
+        shout_delta_gate = 5.0 if self._current_state == "高音量人聲（疑似喊叫）" else 8.0
+        shout_active = (
+            not impulse_like
+            and speech_count >= 14
+            and speech_ratio >= 0.56
+            and max_speech_run >= 12
+            and voice_delta >= shout_delta_gate
+        )
 
         self._speech_ratio = speech_ratio
         self._noise_floor_dbfs = noise_floor
 
         if webrtcvad is None or not self.vad_available:
             state = "分析不可用"
+        elif shout_active:
+            # This remains a high-volume speech estimate, not verified shouting.
+            state = "高音量人聲（疑似喊叫）"
         elif voice_active:
-            # Relative loudness estimate only; this does not verify a scream.
-            state = (
-                "高音量人聲（疑似喊叫）"
-                if voice_delta >= 6.0
-                else "一般人聲"
-            )
+            state = "一般人聲"
+        elif impulse_loud:
+            state = "其他噪音"
         elif (
             noise_floor is not None
             and loud_noise_count >= 3
@@ -282,6 +324,8 @@ class AudioMonitor:
         self._latest["speech_ratio"] = speech_ratio
         self._latest["noise_floor_dbfs"] = noise_floor if noise_floor is not None else -160.0
         self._latest["voice_dbfs"] = voice_level
+        self._latest["speech_crest_db"] = median_speech_crest
+        self._latest["impulse_ratio"] = impulse_ratio
         self._latest["max_speech_run_ms"] = max_speech_run * self.FRAME_DURATION_MS
 
         if state != self._candidate_state:
@@ -291,7 +335,13 @@ class AudioMonitor:
             self._candidate_count += 1
 
         # Require persistence across overlapping windows to prevent flicker.
-        required_count = 2 if state == "高音量人聲（疑似喊叫）" else 4
+        required_count = {
+            "高音量人聲（疑似喊叫）": 6,
+            "一般人聲": 5,
+            "其他噪音": 4,
+            "安靜": 5,
+            "分析不可用": 2,
+        }.get(state, 5)
         if state != self._current_state and self._candidate_count >= required_count:
             self._close_current_event_locked(now)
             self._current_state = state
@@ -305,6 +355,8 @@ class AudioMonitor:
                 "max_peak_dbfs": max(float(frame["peak_dbfs"]) for frame in frames),
                 "max_speech_ratio": speech_ratio,
                 "max_speech_run_ms": max_speech_run * self.FRAME_DURATION_MS,
+                "max_speech_crest_db": median_speech_crest,
+                "max_impulse_ratio": impulse_ratio,
                 "closed": False,
             }
             self._events.append(self._current_event)
@@ -325,6 +377,14 @@ class AudioMonitor:
             self._current_event["max_speech_run_ms"] = max(
                 float(self._current_event.get("max_speech_run_ms", 0.0)),
                 max_speech_run * self.FRAME_DURATION_MS,
+            )
+            self._current_event["max_speech_crest_db"] = max(
+                float(self._current_event.get("max_speech_crest_db", 0.0)),
+                median_speech_crest,
+            )
+            self._current_event["max_impulse_ratio"] = max(
+                float(self._current_event.get("max_impulse_ratio", 0.0)),
+                impulse_ratio,
             )
 
     def _close_current_event_locked(self, now: float) -> None:
@@ -419,6 +479,8 @@ class AudioMonitor:
                 "speech_ratio": 0.0,
                 "noise_floor_dbfs": -160.0,
                 "voice_dbfs": -160.0,
+                "speech_crest_db": 0.0,
+                "impulse_ratio": 0.0,
                 "dc_latest_fs": 0.0,
                 "clip_ratio": 0.0,
                 "max_speech_run_ms": 0.0,
@@ -1252,7 +1314,9 @@ class DormMonitorApp:
                 f"{event.get('state', '')} | {float(event.get('duration', 0.0)):.1f} 秒 | "
                 f"Peak {float(event.get('max_peak_dbfs', -160.0)):.1f} dBFS | "
                 f"人聲比例最高 {float(event.get('max_speech_ratio', 0.0)) * 100:.0f}% | "
-                f"最長連續人聲 {float(event.get('max_speech_run_ms', 0.0)):.0f} ms"
+                f"最長連續人聲 {float(event.get('max_speech_run_ms', 0.0)):.0f} ms | "
+                f"Crest {float(event.get('max_speech_crest_db', 0.0)):.1f} dB | "
+                f"疑似瞬態幀 {float(event.get('max_impulse_ratio', 0.0)) * 100:.0f}%"
             )
 
         report = [
@@ -1268,6 +1332,8 @@ class DormMonitorApp:
             f"目前 Peak：{metrics['peak_dbfs']:.1f} dBFS",
             f"目前 VAD 人聲比例：{metrics.get('speech_ratio', 0.0) * 100:.1f}%",
             f"最長連續 VAD 人聲：{metrics.get('max_speech_run_ms', 0.0):.0f} ms",
+            f"VAD 人聲幀峰值/RMS 差中位數：{metrics.get('speech_crest_db', 0.0):.1f} dB",
+            f"疑似瞬態人聲幀比例：{metrics.get('impulse_ratio', 0.0) * 100:.1f}%",
             f"估計背景噪聲基線：{metrics.get('noise_floor_dbfs', -160.0):.1f} dBFS",
             "DC 偏移統計（整次監測；按輸入音訊區塊計算）：",
             f"最新區塊 DC 偏移：{metrics.get('dc_latest_fs', 0.0):.3f}% FS",
@@ -1289,8 +1355,8 @@ class DormMonitorApp:
             "自動事件明細（最近最多 300 段）：",
             *(event_lines if event_lines else ["尚未產生事件。"]),
             "",
-            "判讀限制：WebRTC VAD Mode 2 加入最短連續人聲判斷，用於降低滑鼠點擊等短促聲響的誤報。",
-            "高音量人聲依人聲活動與相對背景電平推測；仍無法可靠確認尖叫，遊戲音效、電視及音樂可能造成誤判。",
+            "判讀限制：提高連續人聲比例與時長門檻，並使用峰值/RMS 差辨識短促敲擊型瞬態；這是啟發式過濾，仍需真實環境驗證。",
+            "高音量人聲需更長、更連續的人聲活動，並加入音量遲滯與狀態穩定確認；仍無法可靠確認尖叫，遊戲音效、電視及音樂可能造成誤判。",
             "DC 偏移已在訊號分析前去除；報告中的 P95 使用 0.1% FS 寬度的直方圖分箱近似。削波比例用於檢查輸入是否接近數碼滿刻度。",
             "只保存本次運行中的數值摘要與事件時間，不保存原始音訊、不轉錄語音、不上傳音訊。",
         ]
