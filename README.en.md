@@ -33,8 +33,8 @@ The current prototype provides:
 - Speech estimation using WebRTC VAD Mode 2 with continuity gates and peak/RMS transient filtering to reduce false positives from mouse clicks and desk knocks.
 - DC-offset removal before analysis; reports the latest block and full-session mean, P95, maximum absolute offset, and input clipping ratio.
 - Automatic event segmentation for quiet, normal speech, high-volume speech (possible shouting), and other noise.
-- Event start/end times, durations, and cumulative time per state.
-- A short waveform and CPU/RAM readings for the DormMonitor process.
+- Event start/end times, durations, and cumulative time per state; separate continuous VAD speech durations for the latest 500 ms window, current run, and full session.
+- A short waveform, event maximum instantaneous peak and clipping sample count, plus CPU/RAM readings for the DormMonitor process.
 - Brief in-memory audio processing; only numerical summaries and event timestamps are retained in memory, with no audio files created.
 
 A reliable scream-classification model, occupancy sensing, cloud sync, and phone notifications have not been implemented.
