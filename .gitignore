@@ -11,3 +11,4 @@ Thumbs.db
 *.flac
 *.raw
 *.pcm
+.models/
