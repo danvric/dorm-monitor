@@ -293,6 +293,7 @@ class AudioMonitor:
             active_rate = 0
             hop = 0
             frame_size = 0
+            last_frame_time = 0.0
             kernel_cache: dict[int, Any] = {}
 
             while not self._sound_stop.is_set() or not self._sound_queue.empty():
@@ -309,6 +310,12 @@ class AudioMonitor:
                     factor = rate // 16000
                     frame_size = WIN * factor
                     hop = HOP * factor
+                    last_frame_time = 0.0
+
+                # Never join audio across a capture gap or a dropped input frame.
+                if last_frame_time and frame_time - last_frame_time > 0.06:
+                    raw_buffer.clear()
+                last_frame_time = frame_time
 
                 block = array.array("f")
                 block.frombytes(payload)
