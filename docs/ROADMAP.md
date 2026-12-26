@@ -6,58 +6,48 @@
 
 本路線採逐階段驗收。前一階段通過測試後，才開始下一階段。
 
-## Phase 0 — 內置麥克風診斷（目前階段）
+## Phase 0 — 本機聲音監測與模型整合（目前階段）
 
 **預算目標：0 元。**
 
-- [x] 建立 Windows 本機診斷原型。
-- [x] 列出並選擇音訊輸入設備。
-- [x] 顯示 RMS、Peak、dBFS 及即時波形。
+- [x] 建立 Windows 本機監測原型。
+- [x] 自動選擇 Intel WASAPI 麥克風陣列。
+- [x] 顯示 RMS、Peak、dBFS、波形、DC 偏移及削波。
 - [x] 顯示程序 CPU 與 RAM。
 - [x] 使用短時記憶體緩衝，不建立錄音檔案。
-- [x] 整合初步 WebRTC VAD，連續估計人聲活動。
-- [x] 自動建立安靜、一般人聲、高音量人聲及其他噪音的事件時間線。
-- [x] 自動統計各狀態持續時間，支援複製數值報告。
-- [ ] 在實際 Windows 筆記本上確認內置麥克風收音及事件時間線。
-- [ ] 在實際宿舍聲學環境中測試漏報、誤報及高音量人聲判斷。
-- [ ] 觀察 CPU、RAM、丟棄區塊及風扇變化。
+- [x] 整合 WebRTC VAD 與連續人聲時長追蹤。
+- [x] 自動建立聲音事件時間線，支援逐事件標註和「標記此刻」。
+- [x] 整合量化 YAMNet 521 類聲音分類器，與 VAD 並行旁路觀察。
+- [x] 加入 Intel 麥克風 Windows 音訊介面比較工具。
+- [ ] 在實際 Windows 筆記本上確認 LiteRT / YAMNet 成功載入及模型推理。
+- [ ] 比較 WASAPI、MME、DirectSound 等輸入路徑，確認 DC 偏移及輸入增益差異。
+- [ ] 在實際宿舍環境測試喊叫、普通說話、唱歌、鍵盤、風扇及遊戲音效的 YAMNet 分數。
+- [ ] 記錄 YAMNet CPU 推理耗時、RAM、丟幀及整機風扇變化。
 
-**驗收標準：** 能連續自動記錄聲音狀態，不依賴使用者即時按鍵；在真實宿舍環境中具有可接受的事件檢出表現；資源消耗可接受；不錄音、不保存或上傳原始音訊。
+**驗收標準：** 本機連續運行穩定；原始音訊不錄製、不保存、不上傳；YAMNet 分類、麥克風輸入品質及 CPU / RAM 負載均完成實機驗證。
 
-## Phase 1 — 聲學判斷校準與穩定性
+## Phase 1 — YAMNet 宿舍校準與聲學穩定性
 
-- [ ] 根據實測資料校準背景噪聲基線及高音量判斷閾值。
-- [ ] 改善一般人聲與高音量人聲的區分。
-- [ ] 測試遊戲音效、音樂、影片及風扇造成的誤報。
-- [ ] 調整時間平滑與遲滯，兼顧即時性及誤報控制。
-- [ ] 完善低置信度、設備錯誤及丟失音訊區塊的 unknown 狀態。
+- [ ] 比較 Intel WASAPI、MME、DirectSound 等輸入路徑，選擇 DC 偏移較低、去 DC RMS 穩定且無削波的介面。
+- [ ] 驗證旁邊舍友的大聲喊叫是否對應 YAMNet 的 Shout、Yell 或 Screaming 分數。
+- [ ] 檢查普通說話、唱歌、鍵盤、滑鼠、敲桌、遊戲音效、風扇是否造成喊叫誤判。
+- [ ] 測量模型在 i5-6300HQ 上的 CPU 耗時、RAM 和連續運行穩定性。
+- [ ] 根據實測分數結合 VAD、人聲持續時間與相對聲音強度，設計警報條件。
+- [ ] 加入低信心 unknown、時間平滑、遲滯及警報冷卻。
 
-**驗收標準：** 本機可穩定輸出安靜、疑似人聲、高音量人聲、其他噪音及未知狀態；狀態時間線能反映實際環境變化；不識別說話者、不轉錄語音；不保存或上傳原始音訊。
+**驗收標準：** 在實際宿舍背景中區分旁邊舍友的大聲喊叫與普通說話、鍵盤、風扇及遊戲聲；有可量化的誤報和漏報紀錄；CPU 與 RAM 可長時間接受；模型分數在完成獨立評估前持續標記為未校準。
 
-## Phase 2 — 輕量機器學習聲音分類
+## Phase 2 — 可選的宿舍專用模型調整
 
-只有在 Phase 1 不足以區分所需聲音類別時才進入此階段。
+只有在 YAMNet 經宿舍測試仍無法可靠區分目標聲音時才進入此階段。
 
-預計類別包括：
+- [ ] 評估 YAMNet 的 AudioSet 類別是否足以覆蓋實際宿舍聲音。
+- [ ] 必要時使用合適授權的公開資料或經同住者明確同意的非識別性資料，微調或增加分類器後處理。
+- [ ] 將訓練與日常監測分離，不在筆記本上持續訓練。
+- [ ] 使用獨立測試集測量每類 precision、recall、誤報率和漏報率。
+- [ ] 校準信心分數，加入 unknown 及低信心處理。
 
-- Quiet（安靜）
-- Normal Speech（普通說話）
-- Loud Speech（大聲說話）
-- Shouting（喊叫）
-- Mechanical Noise（機械／電器噪聲）
-- Other Noise（其他噪聲）
-- Unknown（不確定）
-
-工作項目：
-
-- [ ] 先評估現有輕量預訓練聲音分類模型。
-- [ ] 比較模型大小、CPU 推理速度、記憶體需求及授權。
-- [ ] 如有必要，使用授權合適的公開資料或經明確同意收集的非識別性樣本微調。
-- [ ] 將訓練與日常監測分離；訓練不在筆記本背景常駐執行。
-- [ ] 對模型輸出做獨立測試及概率校準。
-- [ ] 加入時間平滑及低置信度 unknown 處理。
-
-**驗收標準：** 在實際宿舍背景聲中有可量化的分類表現；推理資源消耗符合低負載目標；顯示的是經校準或明確標記為未校準的信心分數，而不是虛假的真實概率。不得做說話者識別或秘密錄音。
+**驗收標準：** 對目標喊叫的獨立測試表現有可量化提升；不識別說話者、不轉錄語音、不保存或上傳原始音訊。
 
 ## Phase 3 — 人體存在感測（可選）
 
@@ -103,58 +93,48 @@
 
 This roadmap uses staged acceptance. A phase must pass its tests before the next phase begins.
 
-## Phase 0 — Built-in microphone diagnostics (current phase)
+## Phase 0 — Local acoustic monitoring and model integration (current phase)
 
 **Budget target: zero.**
 
-- [x] Create a local Windows diagnostic prototype.
-- [x] List and select audio input devices.
-- [x] Display RMS, peak, dBFS, and a live waveform.
-- [x] Display process CPU and RAM usage.
+- [x] Create a local Windows monitoring prototype.
+- [x] Automatically select the Intel WASAPI microphone array.
+- [x] Display RMS, peak, dBFS, waveform, DC offset, and clipping.
+- [x] Display process CPU and RAM.
 - [x] Use short in-memory buffers without creating audio recordings.
-- [x] Integrate preliminary WebRTC VAD for continuous speech-activity estimation.
-- [x] Automatically segment quiet, normal speech, high-volume speech, and other-noise events.
-- [x] Track time spent in each state and copy a numerical event report.
-- [ ] Verify microphone capture and the event timeline on the actual Windows laptop.
-- [ ] Test missed events, false positives, and high-volume speech estimates in the real dormitory environment.
-- [ ] Observe CPU, RAM, dropped blocks, and fan behavior.
+- [x] Integrate WebRTC VAD and continuous speech-run tracking.
+- [x] Add an automatic event timeline, per-event annotations, and a Mark Now function.
+- [x] Integrate quantized 521-class YAMNet inference alongside VAD in shadow mode.
+- [x] Add a comparison tool for Windows audio interfaces exposed by the Intel microphone.
+- [ ] Verify LiteRT / YAMNet model loading and inference on the actual Windows laptop.
+- [ ] Compare WASAPI, MME, DirectSound, and other available input paths for DC offset and input-level differences.
+- [ ] Test YAMNet scores for shouting, normal speech, singing, keyboard, fan, and game audio in the real dormitory.
+- [ ] Record YAMNet CPU time, RAM, dropped frames, and whole-laptop fan behavior.
 
-**Acceptance criteria:** Automatically track acoustic states without requiring the user to mark events in real time; achieve acceptable event-detection performance in the real dormitory environment; maintain acceptable resource use; never record, store, or upload raw audio.
+**Acceptance criteria:** Stable local operation; no raw-audio recording, storage, or upload; YAMNet classification, microphone input quality, and CPU / RAM use validated on the actual laptop.
 
-## Phase 1 — Acoustic calibration and reliability
+## Phase 1 — Dormitory YAMNet calibration and acoustic reliability
 
-- [ ] Calibrate the background-noise baseline and high-volume thresholds using observed conditions.
-- [ ] Improve the distinction between ordinary and high-volume speech.
-- [ ] Test false positives caused by game effects, music, videos, and fans.
-- [ ] Tune temporal smoothing and hysteresis to balance responsiveness and false alarms.
-- [ ] Improve unknown states for low confidence, device errors, and dropped audio blocks.
+- [ ] Compare Intel WASAPI, MME, DirectSound, and other available input paths; select the path with stable AC RMS, lower DC offset, and no clipping.
+- [ ] Verify whether the nearby roommate's loud shouting is associated with YAMNet Shout, Yell, or Screaming scores.
+- [ ] Check confusion between shouting and normal speech, singing, keyboard, mouse, desk knocks, game audio, and the laptop fan.
+- [ ] Measure inference time, RAM, and continuous-run stability on the i5-6300HQ laptop.
+- [ ] Combine observed YAMNet scores with VAD, speech duration, and relative sound level to design alert conditions.
+- [ ] Add low-confidence unknown handling, temporal smoothing, hysteresis, and alert cooldown.
 
-**Acceptance criteria:** Stable local states for quiet, likely speech, high-volume speech, other noise, and unknown; an event timeline that reflects real environmental changes; no speaker identification or transcription; no raw-audio storage or upload.
+**Acceptance criteria:** Distinguish the nearby roommate's loud shouting from ordinary speech, keyboard, fan, and game audio in the real dormitory; measure false-positive and missed-event rates; maintain acceptable long-run CPU and RAM; clearly label model scores as uncalibrated until independently evaluated.
 
-## Phase 2 — Lightweight machine-learning sound classification
+## Phase 2 — Optional dorm-specific model adaptation
 
-Start this phase only if Phase 1 cannot distinguish the sound categories the project actually needs.
+Enter this phase only if YAMNet still cannot reliably distinguish the target sounds after dormitory testing.
 
-Expected categories:
+- [ ] Evaluate whether YAMNet's AudioSet classes cover the actual dormitory sound categories.
+- [ ] If needed, fine-tune or add classifier post-processing using appropriately licensed public data or non-identifying acoustic examples collected with housemates' explicit consent.
+- [ ] Keep training separate from everyday monitoring; never train continuously on the laptop.
+- [ ] Measure per-class precision, recall, false-positive rates, and missed-event rates on held-out tests.
+- [ ] Calibrate confidence scores and add unknown / low-confidence handling.
 
-- Quiet
-- Normal Speech
-- Loud Speech
-- Shouting
-- Mechanical Noise
-- Other Noise
-- Unknown
-
-Tasks:
-
-- [ ] Evaluate existing lightweight pretrained audio-classification models.
-- [ ] Compare model size, CPU inference speed, memory requirements, and license.
-- [ ] If necessary, fine-tune using appropriately licensed public data or non-identifying samples collected with explicit consent.
-- [ ] Separate training from everyday monitoring; model training must not run continuously in the laptop background.
-- [ ] Evaluate on held-out data and calibrate model probabilities.
-- [ ] Add temporal smoothing and an unknown state for low-confidence results.
-
-**Acceptance criteria:** Measurable classification performance in realistic dormitory background audio; inference resource use meets the low-load target; outputs are calibrated probabilities or clearly labeled uncalibrated confidence scores. No speaker identification or secret recording.
+**Acceptance criteria:** Demonstrable improvement on independent tests for the target shouting events; no speaker identification, speech transcription, or raw-audio storage/upload.
 
 ## Phase 3 — Human-presence sensing (optional)
 
