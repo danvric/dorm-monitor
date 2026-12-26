@@ -519,7 +519,6 @@ class AudioMonitor:
                 "speech_run_max_ms": 0.0,
                 "dc_latest_fs": 0.0,
                 "clip_ratio": 0.0,
-                "max_speech_run_ms": 0.0,
             }
 
         self.started_at = time.monotonic()
