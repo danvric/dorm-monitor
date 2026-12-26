@@ -25,9 +25,11 @@ DormMonitor 分別回答兩個問題：
     │  音訊輸入（短暫記憶體緩衝）                  │
     │      │                                      │
     │      ├── RMS / Peak                          │
-    │      ├── 頻譜特徵                            │
-    │      ├──（Phase 1）VAD                    │
-    │      └──（Phase 2）輕量聲音分類模型                       │
+    │      ├── WebRTC VAD（初步人聲活動估計）        │
+    │      ├── 背景基線與時間平滑                    │
+    │      └── 自動聲音事件分段                      │
+    │              │                              │
+    │              └──（後續可選）輕量聲音分類模型   │
     │              │                              │
     │              ▼                              │
     │        本機狀態判斷                          │
@@ -37,7 +39,7 @@ DormMonitor 分別回答兩個問題：
     └─────────────────────────────────────────────┘
                  不連網、不保存音訊
 
-Phase 0 不建立伺服器、不建立帳戶、不呼叫外部 API。目的只是確認內置麥克風的有效距離、底噪與動態範圍。
+目前本機原型已加入初步 WebRTC VAD 與自動事件時間線，用於驗證人聲活動、安靜時段和其他噪音的檢測表現。它不建立伺服器、不建立帳戶、不呼叫外部 API；分類準確性仍需在實際宿舍環境中測試。
 
 ### B. 加入存在感測器（可選）
 
@@ -83,25 +85,25 @@ PIR 可作低價比較方案，但對長時間靜坐的人可能沒有持續觸�
 
 這是數碼訊號相對滿刻度的電平，不是校準後的 dB SPL。Windows 麥克風增益、自動增益控制（AGC）、降噪、麥克風距離和方向都可能改變結果。因此閾值必須透過現場測試校準，不硬編碼「40 dB 就安靜」這類絕對標準。
 
-### 3.3 頻譜特徵
+### 3.3 語音活動檢測
 
-使用 FFT 觀察頻率能量分布，可輔助辨認：
+目前原型使用 WebRTC VAD。VAD 用於估計 20 ms 音訊片段是否像語音，並以連續窗口計算人聲活動比例。
 
-- 穩定窄頻嗡聲或電源干擾。
-- 風扇等持續背景聲。
-- 語音常見的非穩態、隨時間變化的頻譜。
+VAD 只能給出「疑似人聲活動」線索，不識別語音內容或說話者。遊戲音效、電視、影片和音樂可能造成誤判。
 
-頻譜只能提供線索，不能單獨可靠地判斷聲音來源。
+### 3.4 自動事件分段
 
-### 3.4 語音活動檢測
+程序持續分析短音訊片段，經過短時平滑後自動產生狀態事件：
 
-Phase 1 評估 WebRTC VAD。VAD 用於判斷音訊片段是否「像語音」，而不是辨認內容或說話者。
+- 安靜：未檢測到明顯人聲活動或相對背景基線的聲音突增。
+- 一般人聲：VAD 檢測到疑似語音活動。
+- 高音量人聲（疑似喊叫）：VAD 檢測到人聲，且人聲電平明顯高於近期非人聲背景。
+- 其他噪音：未檢測到足夠人聲活動，但聲音電平高於近期背景基線。
+- 分析不可用：VAD、麥克風或音訊串流不可用。
 
-預期輸出：quiet、speech_likely、non_speech_noise、unknown。
+每段事件只保存開始／結束時間、持續時間和數值摘要。高音量人聲不等於已確認尖叫；相關閾值仍須依真實環境校準。
 
-不應將 speech_likely 直接解讀成「舍友在玩遊戲」；電視、影片、其他房間聲音或部分非語音聲響都可能造成誤判。
-
-### 3.5 聲音分類模型（Phase 2）
+### 3.5 聲音分類模型（後續可選）
 
 只有在 DSP 與 VAD 無法充分區分所需環境聲音時，才考慮加入輕量聲音分類模型。
 
@@ -129,7 +131,7 @@ Phase 1 評估 WebRTC VAD。VAD 用於判斷音訊片段是否「像語音」，
 | 欄位 | 用途 |
 |---|---|
 | timestamp | 狀態產生時間 |
-| audio_state | quiet / speech_likely / non_speech_noise / unknown |
+| audio_state | quiet / speech_likely / loud_speech_likely / non_speech_noise / unknown |
 | level_dbfs | 相對音量 |
 | peak_dbfs | 短時峰值 |
 | vad_active | VAD 是否判定為語音活動 |
@@ -200,9 +202,11 @@ These dimensions must remain separate. Audio is an environmental signal, not rel
     │  Audio input (short in-memory buffer)        │
     │      │                                      │
     │      ├── RMS / Peak                          │
-    │      ├── Spectral features                   │
-    │      ├── (Phase 1) VAD                    │
-    │      └── (Phase 2) Lightweight classifier                       │
+    │      ├── WebRTC VAD (preliminary speech estimate)│
+    │      ├── Noise baseline and temporal smoothing │
+    │      └── Automatic acoustic event segmentation │
+    │              │                              │
+    │              └── (optional later) lightweight classifier
     │              │                              │
     │              ▼                              │
     │        Local state engine                    │
@@ -212,7 +216,7 @@ These dimensions must remain separate. Audio is an environmental signal, not rel
     └─────────────────────────────────────────────┘
                  Offline; no audio storage
 
-Phase 0 creates no server or account and makes no external API calls. It only validates the built-in microphone's useful range, noise floor, and dynamic range.
+The current local prototype includes preliminary WebRTC VAD and an automatic event timeline to test speech activity, quiet periods, and other noise. It creates no server or account and makes no external API calls; classification accuracy still needs validation in the actual dormitory environment.
 
 ### B. Optional presence sensor
 
@@ -258,25 +262,25 @@ Calculate RMS and peak, optionally converting RMS to dBFS:
 
 This is a digital level relative to full scale, not calibrated dB SPL. Windows microphone gain, automatic gain control (AGC), noise suppression, microphone distance, and orientation can all affect the result. Thresholds must therefore be calibrated in the actual room; do not hard-code absolute claims such as “40 dB means quiet.”
 
-### 3.3 Spectral features
+### 3.3 Voice Activity Detection
 
-Use FFT to inspect frequency-energy distribution. It may help identify:
+The current prototype uses WebRTC VAD. It estimates whether each 20 ms audio frame resembles speech and calculates speech activity over rolling windows.
 
-- Stable narrow-band hum or electrical interference.
-- Continuous background noise such as a fan.
-- The changing, non-stationary spectrum often associated with speech.
+VAD provides evidence of likely speech activity; it does not recognize speech content or identify speakers. Game effects, television, videos, and music may cause false positives.
 
-A spectrum provides clues; it cannot reliably identify the source on its own.
+### 3.4 Automatic event segmentation
 
-### 3.4 Voice Activity Detection
+The program continuously analyzes short audio frames and automatically creates state events after brief temporal smoothing:
 
-Evaluate WebRTC VAD in Phase 1. VAD estimates whether an audio segment resembles speech; it does not recognize content or speakers.
+- Quiet: no significant speech activity or sound-level increase relative to the recent background baseline.
+- Normal speech: VAD detects likely speech activity.
+- High-volume speech (possible shouting): VAD detects speech and its level is substantially above recent non-speech background.
+- Other noise: speech activity is insufficient, but the sound level is above the recent background baseline.
+- Analysis unavailable: VAD, microphone, or audio stream is unavailable.
 
-Expected outputs: quiet, speech_likely, non_speech_noise, and unknown.
+Each event stores only its start/end times, duration, and numerical summaries. High-volume speech is not confirmed scream detection; thresholds still require calibration in the real environment.
 
-Do not interpret speech_likely as proof that a roommate is gaming or shouting. TV, videos, sounds from another room, and some non-speech sounds may cause false positives.
-
-### 3.5 Sound-classification model (Phase 2)
+### 3.5 Sound-classification model (optional later)
 
 Consider a lightweight sound-classification model only if DSP and VAD cannot distinguish the environmental sound categories the project needs.
 
@@ -304,7 +308,7 @@ Suggested internal fields:
 | Field | Purpose |
 |---|---|
 | timestamp | Time when the state was generated |
-| audio_state | quiet / speech_likely / non_speech_noise / unknown |
+| audio_state | quiet / speech_likely / loud_speech_likely / non_speech_noise / unknown |
 | level_dbfs | Relative audio level |
 | peak_dbfs | Short-term peak |
 | vad_active | Whether VAD detects speech activity |
