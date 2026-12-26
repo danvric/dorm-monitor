@@ -12,7 +12,7 @@
 
 - [x] 建立 Windows 本機診斷原型。
 - [x] 列出並選擇音訊輸入設備。
-- [x] 顯示 RMS、Peak、dBFS、波形及 FFT 頻譜。
+- [x] 顯示 RMS、Peak、dBFS 及即時波形。
 - [x] 顯示程序 CPU 與 RAM。
 - [x] 使用短時記憶體緩衝，不建立錄音檔案。
 - [x] 整合初步 WebRTC VAD，連續估計人聲活動。
@@ -109,7 +109,7 @@ This roadmap uses staged acceptance. A phase must pass its tests before the next
 
 - [x] Create a local Windows diagnostic prototype.
 - [x] List and select audio input devices.
-- [x] Display RMS, peak, dBFS, waveform, and FFT spectrum.
+- [x] Display RMS, peak, dBFS, and a live waveform.
 - [x] Display process CPU and RAM usage.
 - [x] Use short in-memory buffers without creating audio recordings.
 - [x] Integrate preliminary WebRTC VAD for continuous speech-activity estimation.
