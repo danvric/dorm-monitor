@@ -61,6 +61,8 @@ class AudioMonitor:
             "其他噪音": 0.0,
             "分析不可用": 0.0,
         }
+        self._clip_samples = 0
+        self._total_samples = 0
         self._current_state = "分析中"
         self._candidate_state = "分析中"
         self._candidate_count = 0
@@ -76,6 +78,9 @@ class AudioMonitor:
             "speech_ratio": 0.0,
             "noise_floor_dbfs": -160.0,
             "voice_dbfs": -160.0,
+            "dc_offset_fs": 0.0,
+            "clip_ratio": 0.0,
+            "max_speech_run_ms": 0.0,
         }
         self._dropped_blocks = 0
         self.callback_warning = ""
@@ -148,22 +153,36 @@ class AudioMonitor:
         return (ordered[middle - 1] + ordered[middle]) / 2.0
 
     def _process_vad_frame(self, frame_bytes: bytes, vad: Any) -> None:
-        frame_samples = array.array("h")
-        frame_samples.frombytes(frame_bytes)
+        raw = array.array("h")
+        raw.frombytes(frame_bytes)
         if sys.byteorder != "little":
-            frame_samples.byteswap()
-        if not frame_samples:
+            raw.byteswap()
+        if not raw:
             return
 
-        count = len(frame_samples)
-        sum_squares = sum(int(value) * int(value) for value in frame_samples)
-        rms = math.sqrt(sum_squares / count) / 32768.0
-        peak = max(abs(int(value)) for value in frame_samples) / 32768.0
+        count = len(raw)
+        dc_offset = sum(int(value) for value in raw) / count
+        centered = array.array(
+            "h",
+            (
+                max(-32768, min(32767, int(round(int(value) - dc_offset))))
+                for value in raw
+            ),
+        )
+        rms = math.sqrt(
+            sum(int(value) * int(value) for value in centered) / count
+        ) / 32768.0
+        peak = max(abs(int(value)) for value in centered) / 32768.0
         rms_dbfs = to_dbfs(rms)
         peak_dbfs = to_dbfs(peak)
 
+        # VAD expects signed 16-bit little-endian PCM. Remove DC offset first.
+        if sys.byteorder != "little":
+            centered.byteswap()
+        vad_bytes = centered.tobytes()
+
         try:
-            speech = bool(vad.is_speech(frame_bytes, self.sample_rate))
+            speech = bool(vad.is_speech(vad_bytes, self.sample_rate))
         except Exception as exc:
             self.callback_warning = f"VAD 分析失敗：{exc}"
             return
@@ -175,6 +194,7 @@ class AudioMonitor:
                     "speech": speech,
                     "rms_dbfs": rms_dbfs,
                     "peak_dbfs": peak_dbfs,
+                    "dc_offset_fs": (dc_offset / 32768.0) * 100.0,
                     "time": now,
                 }
             )
@@ -187,11 +207,24 @@ class AudioMonitor:
 
     def _classify_recent_window_locked(self, now: float) -> None:
         frames = list(self._recent_frames)
-        if len(frames) < 5:
+        if len(frames) < 10:
             return
 
         speech_frames = [frame for frame in frames if frame["speech"]]
-        speech_ratio = len(speech_frames) / len(frames)
+        speech_count = len(speech_frames)
+        speech_ratio = speech_count / len(frames)
+
+        # Mouse clicks often activate VAD for only one or two 20 ms frames.
+        # Require a sustained run and enough positive frames before calling it speech.
+        max_speech_run = 0
+        run = 0
+        for frame in frames:
+            if frame["speech"]:
+                run += 1
+                max_speech_run = max(max_speech_run, run)
+            else:
+                run = 0
+
         all_levels = [float(frame["rms_dbfs"]) for frame in frames]
         window_level = self._median(all_levels)
         noise_values = list(self._noise_levels)
@@ -202,17 +235,40 @@ class AudioMonitor:
             else -160.0
         )
 
+        noise_frames = [frame for frame in frames if not frame["speech"]]
+        loud_noise_count = 0
+        loud_noise_peak = -160.0
+        if noise_floor is not None and noise_frames:
+            loud_noise_count = sum(
+                float(frame["rms_dbfs"]) >= noise_floor + 8.0
+                for frame in noise_frames
+            )
+            loud_noise_peak = max(float(frame["rms_dbfs"]) for frame in noise_frames)
+
+        voice_active = (
+            speech_count >= 6
+            and speech_ratio >= 0.24
+            and max_speech_run >= 4
+        )
+        voice_delta = voice_level - noise_floor if noise_floor is not None else 0.0
+
         self._speech_ratio = speech_ratio
         self._noise_floor_dbfs = noise_floor
 
         if webrtcvad is None or not self.vad_available:
             state = "分析不可用"
-        elif speech_ratio >= 0.16:
-            if noise_floor is not None and voice_level >= noise_floor + 12.0:
-                state = "高音量人聲（疑似喊叫）"
-            else:
-                state = "一般人聲"
-        elif noise_floor is not None and window_level >= noise_floor + 8.0:
+        elif voice_active:
+            # Relative loudness estimate only; this does not verify a scream.
+            state = (
+                "高音量人聲（疑似喊叫）"
+                if voice_delta >= 6.0
+                else "一般人聲"
+            )
+        elif (
+            noise_floor is not None
+            and loud_noise_count >= 3
+            and loud_noise_peak >= noise_floor + 10.0
+        ):
             state = "其他噪音"
         else:
             state = "安靜"
@@ -220,6 +276,7 @@ class AudioMonitor:
         self._latest["speech_ratio"] = speech_ratio
         self._latest["noise_floor_dbfs"] = noise_floor if noise_floor is not None else -160.0
         self._latest["voice_dbfs"] = voice_level
+        self._latest["max_speech_run_ms"] = max_speech_run * self.FRAME_DURATION_MS
 
         if state != self._candidate_state:
             self._candidate_state = state
@@ -227,9 +284,8 @@ class AudioMonitor:
         else:
             self._candidate_count += 1
 
-        # Loud vocal events are allowed to register faster; quieter states
-        # require a little more persistence to avoid flickering.
-        required_count = 2 if state == "高音量人聲（疑似喊叫）" else 3
+        # Require persistence across overlapping windows to prevent flicker.
+        required_count = 2 if state == "高音量人聲（疑似喊叫）" else 4
         if state != self._current_state and self._candidate_count >= required_count:
             self._close_current_event_locked(now)
             self._current_state = state
@@ -242,6 +298,7 @@ class AudioMonitor:
                 "max_rms_dbfs": window_level,
                 "max_peak_dbfs": max(float(frame["peak_dbfs"]) for frame in frames),
                 "max_speech_ratio": speech_ratio,
+                "max_speech_run_ms": max_speech_run * self.FRAME_DURATION_MS,
                 "closed": False,
             }
             self._events.append(self._current_event)
@@ -258,6 +315,10 @@ class AudioMonitor:
             )
             self._current_event["max_speech_ratio"] = max(
                 float(self._current_event["max_speech_ratio"]), speech_ratio
+            )
+            self._current_event["max_speech_run_ms"] = max(
+                float(self._current_event.get("max_speech_run_ms", 0.0)),
+                max_speech_run * self.FRAME_DURATION_MS,
             )
 
     def _close_current_event_locked(self, now: float) -> None:
@@ -315,6 +376,8 @@ class AudioMonitor:
         self._stop_event.clear()
         self.callback_warning = ""
         self._dropped_blocks = 0
+        self._clip_samples = 0
+        self._total_samples = 0
         self.device_index = device_index
         self.sample_rate = selected_rate
         self.vad_available = False
@@ -345,6 +408,9 @@ class AudioMonitor:
                 "speech_ratio": 0.0,
                 "noise_floor_dbfs": -160.0,
                 "voice_dbfs": -160.0,
+                "dc_offset_fs": 0.0,
+                "clip_ratio": 0.0,
+                "max_speech_run_ms": 0.0,
             }
 
         self.started_at = time.monotonic()
@@ -395,7 +461,7 @@ class AudioMonitor:
             )
         else:
             try:
-                vad = webrtcvad.Vad(1)
+                vad = webrtcvad.Vad(2)
                 self.vad_available = True
             except Exception as exc:
                 self.callback_warning = f"無法初始化 WebRTC VAD：{exc}"
@@ -419,10 +485,30 @@ class AudioMonitor:
                     continue
 
                 count = len(samples)
-                sum_squares = sum(int(value) * int(value) for value in samples)
-                rms = math.sqrt(sum_squares / count) / 32768.0
-                peak = max(abs(int(value)) for value in samples) / 32768.0
-                normalized = (float(value) / 32768.0 for value in samples)
+                dc_offset = sum(int(value) for value in samples) / count
+                clipped = sum(
+                    1 for value in samples
+                    if int(value) >= 32767 or int(value) <= -32768
+                )
+                centered = array.array(
+                    "h",
+                    (
+                        max(-32768, min(32767, int(round(int(value) - dc_offset))))
+                        for value in samples
+                    ),
+                )
+                rms = math.sqrt(
+                    sum(int(value) * int(value) for value in centered) / count
+                ) / 32768.0
+                peak = max(abs(int(value)) for value in centered) / 32768.0
+                normalized = (float(value) / 32768.0 for value in centered)
+
+                self._clip_samples += clipped
+                self._total_samples += count
+                clip_ratio = (
+                    100.0 * self._clip_samples / self._total_samples
+                    if self._total_samples else 0.0
+                )
 
                 with self._lock:
                     self._history.extend(normalized)
@@ -430,6 +516,8 @@ class AudioMonitor:
                     self._latest["peak"] = peak
                     self._latest["dbfs"] = to_dbfs(rms)
                     self._latest["peak_dbfs"] = to_dbfs(peak)
+                    self._latest["dc_offset_fs"] = (dc_offset / 32768.0) * 100.0
+                    self._latest["clip_ratio"] = clip_ratio
 
                 frame_buffer.extend(payload)
                 while len(frame_buffer) >= frame_byte_count:
@@ -629,7 +717,8 @@ class DormMonitorApp:
         self.root = root
         self.monitor = AudioMonitor()
         self.resource_sampler = WindowsResourceSampler()
-        self.device_map: dict[str, int] = {}
+        self.selected_device_index: int | None = None
+        self.selected_device_label = ""
         self._last_resource_update = 0.0
         self._resource_text = "資源資訊：等待取樣"
         self._last_cpu: float | None = None
@@ -677,10 +766,14 @@ class DormMonitorApp:
 
         device_row = ttk.Frame(outer)
         device_row.pack(fill="x", pady=(0, 8))
-        ttk.Label(device_row, text="輸入設備：").pack(side="left")
-        self.device_combo = ttk.Combobox(device_row, state="readonly", width=70)
-        self.device_combo.pack(side="left", fill="x", expand=True, padx=(6, 8))
-        ttk.Button(device_row, text="重新整理", command=self.refresh_devices).pack(side="left")
+        self.device_var = tk.StringVar(value="正在自動選擇內置麥克風……")
+        ttk.Label(device_row, text="自動選擇設備：").pack(side="left")
+        ttk.Label(
+            device_row,
+            textvariable=self.device_var,
+            font=("Segoe UI", 10, "bold"),
+        ).pack(side="left", fill="x", expand=True, padx=(6, 8))
+        ttk.Button(device_row, text="重新偵測", command=self.refresh_devices).pack(side="left")
 
         device_diagnostic_row = ttk.Frame(outer)
         device_diagnostic_row.pack(fill="x", pady=(0, 8))
@@ -783,41 +876,109 @@ class DormMonitorApp:
             font=("Segoe UI", 11),
         )
 
+    @staticmethod
+    def _is_intel_array(device: dict[str, Any]) -> bool:
+        name = str(device.get("name", "")).casefold()
+        is_array = (
+            "麥克風陣列" in name
+            or "麦克风阵列" in name
+            or "microphone array" in name
+        )
+        is_intel = (
+            "英特爾" in name
+            or "英特尔" in name
+            or "intel" in name
+            or "智音技術" in name
+        )
+        return is_array and is_intel
+
     def refresh_devices(self) -> None:
         try:
             devices, default_input = self.monitor.list_input_devices()
         except Exception as exc:
-            self.device_map.clear()
-            self.device_combo["values"] = []
+            self.selected_device_index = None
+            self.selected_device_label = ""
+            self.device_var.set("無法讀取設備")
+            self.start_button.configure(state="disabled")
             self.status_var.set("狀態：無法列出音訊設備")
             messagebox.showerror(
                 "設備查詢失敗",
-                f"無法讀取 Windows 音訊輸入設備。\n\n{exc}",
+                f"無法讀取 Windows 音訊輸入設備。\\n\\n{exc}",
                 parent=self.root,
             )
             return
 
-        self.device_map = {}
-        values: list[str] = []
-        default_label: str | None = None
-        for device in devices:
-            label = (
-                f"[{device['index']}] {device['name']} "
-                f"— {device['hostapi']} — 最多 {device['channels']} 聲道"
-            )
-            self.device_map[label] = int(device["index"])
-            values.append(label)
-            if int(device["index"]) == default_input:
-                default_label = label
+        # Match by device name and host API: numeric indices change across sessions.
+        intel_arrays = [
+            device for device in devices if self._is_intel_array(device)
+        ]
+        wasapi_arrays = [
+            device for device in intel_arrays
+            if "wasapi" in str(device.get("hostapi", "")).casefold()
+        ]
 
-        self.device_combo["values"] = values
-        if default_label:
-            self.device_combo.set(default_label)
-        elif values:
-            self.device_combo.current(0)
+        selected = None
+        note = "首選 Intel WASAPI"
+        if wasapi_arrays:
+            selected = wasapi_arrays[0]
+        elif intel_arrays:
+            rank = {"mme": 0, "directsound": 1, "wdm-ks": 2}
+            selected = sorted(
+                intel_arrays,
+                key=lambda item: min(
+                    (
+                        value for key, value in rank.items()
+                        if key in str(item.get("hostapi", "")).casefold()
+                    ),
+                    default=99,
+                ),
+            )[0]
+            note = "Intel WASAPI 不可用，使用其他 Intel 麥克風介面"
         else:
-            self.device_combo.set("")
-            self.status_var.set("狀態：找不到可用的麥克風輸入設備")
+            usable = [
+                device for device in devices
+                if not any(
+                    token in str(device.get("name", "")).casefold()
+                    for token in (
+                        "sound mapper",
+                        "primary sound capture",
+                        "立體聲混音",
+                        "stereo mix",
+                    )
+                )
+            ]
+            wasapi_usable = [
+                device for device in usable
+                if "wasapi" in str(device.get("hostapi", "")).casefold()
+            ]
+            if wasapi_usable:
+                selected = wasapi_usable[0]
+            elif default_input is not None:
+                selected = next(
+                    (
+                        device for device in usable
+                        if int(device["index"]) == default_input
+                    ),
+                    None,
+                )
+            if selected is not None:
+                note = "找不到 Intel 陣列，使用可用輸入設備作備選"
+
+        if selected is None:
+            self.selected_device_index = None
+            self.selected_device_label = ""
+            self.device_var.set("找不到可用的內置麥克風")
+            self.start_button.configure(state="disabled")
+            self.status_var.set("狀態：沒有可自動選擇的設備")
+            return
+
+        self.selected_device_index = int(selected["index"])
+        self.selected_device_label = (
+            f"[{selected['index']}] {selected['name']} — {selected['hostapi']}（{note}）"
+        )
+        self.device_var.set(self.selected_device_label)
+        self.start_button.configure(state="normal")
+        self.status_var.set("狀態：麥克風已自動選擇")
 
     def copy_device_diagnostics(self) -> None:
         """Copy a safe, non-capturing inventory of all input devices."""
@@ -956,18 +1117,16 @@ class DormMonitorApp:
             )
 
     def start_monitoring(self) -> None:
-        selected = self.device_combo.get()
-        if selected not in self.device_map:
-            messagebox.showwarning("尚未選擇設備", "請先選擇一個麥克風輸入設備。", parent=self.root)
+        if self.selected_device_index is None:
+            messagebox.showwarning("找不到麥克風", "目前沒有可自動選擇的內置麥克風。請按「重新偵測」。", parent=self.root)
             return
 
+        selected = self.selected_device_label
         self.start_button.configure(state="disabled")
-        self.device_combo.configure(state="disabled")
         try:
-            rate = self.monitor.start(self.device_map[selected])
+            rate = self.monitor.start(self.selected_device_index)
         except Exception as exc:
             self.start_button.configure(state="normal")
-            self.device_combo.configure(state="readonly")
             messagebox.showerror(
                 "無法啟動麥克風",
                 "請確認 Windows 麥克風權限已開啟，並關閉正在獨佔使用麥克風的程式。\n\n"
@@ -1040,14 +1199,15 @@ class DormMonitorApp:
                 f"{event.get('start_clock', '--:--:--')} - {event.get('end_clock', '')} | "
                 f"{event.get('state', '')} | {float(event.get('duration', 0.0)):.1f} 秒 | "
                 f"Peak {float(event.get('max_peak_dbfs', -160.0)):.1f} dBFS | "
-                f"人聲比例最高 {float(event.get('max_speech_ratio', 0.0)) * 100:.0f}%"
+                f"人聲比例最高 {float(event.get('max_speech_ratio', 0.0)) * 100:.0f}% | "
+                f"最長連續人聲 {float(event.get('max_speech_run_ms', 0.0)):.0f} ms"
             )
 
         report = [
             "DormMonitor 自動聲音事件測試報告",
             "",
             f"Python 版本：{sys.version.split()[0]}",
-            f"VAD：{'WebRTC VAD 可用' if self.monitor.vad_available else '不可用'}",
+            f"VAD：{'WebRTC VAD Mode 2 可用' if self.monitor.vad_available else '不可用'}",
             f"麥克風設備：{self._selected_device_name or '尚未選擇'}",
             f"取樣率：{sample_rate_text}",
             f"監測時間：{elapsed // 60:02d}:{elapsed % 60:02d}",
@@ -1055,7 +1215,11 @@ class DormMonitorApp:
             f"目前 RMS：{metrics['dbfs']:.1f} dBFS",
             f"目前 Peak：{metrics['peak_dbfs']:.1f} dBFS",
             f"目前 VAD 人聲比例：{metrics.get('speech_ratio', 0.0) * 100:.1f}%",
+            f"最長連續 VAD 人聲：{metrics.get('max_speech_run_ms', 0.0):.0f} ms",
             f"估計背景噪聲基線：{metrics.get('noise_floor_dbfs', -160.0):.1f} dBFS",
+            f"輸入直流偏移：{metrics.get('dc_offset_fs', 0.0):.3f}% FS",
+            f"削波樣本比例：{metrics.get('clip_ratio', 0.0):.5f}%",
+            f"峰值與 RMS 差：{metrics['peak_dbfs'] - metrics['dbfs']:.1f} dB",
             f"程序 CPU：{cpu}",
             f"程序 RAM：{memory}",
             f"丟棄音訊區塊數：{dropped}",
@@ -1067,8 +1231,9 @@ class DormMonitorApp:
             "自動事件明細（最近最多 300 段）：",
             *(event_lines if event_lines else ["尚未產生事件。"]),
             "",
-            "判讀限制：一般人聲由 WebRTC VAD 推測；高音量人聲依人聲活動與相對背景電平推測。",
-            "此版本無法確認尖叫、說話者身分或房間是否有人；遊戲音效、電視及音樂可能造成誤判。",
+            "判讀限制：WebRTC VAD Mode 2 加入最短連續人聲判斷，用於降低滑鼠點擊等短促聲響的誤報。",
+            "高音量人聲依人聲活動與相對背景電平推測；仍無法可靠確認尖叫，遊戲音效、電視及音樂可能造成誤判。",
+            "DC 偏移已在訊號分析前去除；削波比例用於檢查輸入是否接近數碼滿刻度。",
             "只保存本次運行中的數值摘要與事件時間，不保存原始音訊、不轉錄語音、不上傳音訊。",
         ]
         self.root.clipboard_clear()
@@ -1085,7 +1250,6 @@ class DormMonitorApp:
         self.status_var.set("狀態：已停止")
         self.start_button.configure(state="normal")
         self.stop_button.configure(state="disabled")
-        self.device_combo.configure(state="readonly")
         self.state_var.set("已停止")
         self.state_detail_var.set("自動事件已保留在本次視窗中，可複製測試報告。")
         self.draw_empty_canvas(self.wave_canvas, "監測已停止")
@@ -1130,10 +1294,13 @@ class DormMonitorApp:
             self.state_var.set(state)
             noise_floor = metrics.get("noise_floor_dbfs", -160.0)
             speech_ratio = metrics.get("speech_ratio", 0.0) * 100.0
+            dc_offset = metrics.get("dc_offset_fs", 0.0)
+            clip_ratio = metrics.get("clip_ratio", 0.0)
             self.state_detail_var.set(
-                f"本狀態持續 {state_duration:.1f} 秒  |  "
-                f"VAD 人聲活動 {speech_ratio:.0f}%  |  "
-                f"背景基線 {noise_floor:.1f} dBFS"
+                f"本狀態 {state_duration:.1f}s  |  "
+                f"VAD 人聲 {speech_ratio:.0f}%  |  "
+                f"背景 {noise_floor:.1f} dBFS  |  "
+                f"DC {dc_offset:.2f}%FS  |  削波 {clip_ratio:.4f}%"
             )
             self.rms_var.set(f"RMS：{metrics['dbfs']:.1f} dBFS")
             self.peak_var.set(f"Peak：{metrics['peak_dbfs']:.1f} dBFS")
