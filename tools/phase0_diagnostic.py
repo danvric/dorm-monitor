@@ -57,6 +57,14 @@ class AudioMonitor:
         self._noise_levels: deque[float] = deque(maxlen=1500)
         self._events: deque[dict[str, Any]] = deque(maxlen=self.EVENT_HISTORY_LIMIT)
         self._next_event_id = 1
+        self._sound_queue: queue.Queue[tuple[bytes, float, int]] = queue.Queue(maxsize=100)
+        self._sound_stop = threading.Event()
+        self._sound_thread: threading.Thread | None = None
+        self._sound_status = "尚未啟動"
+        self._sound_top: list[tuple[str, float]] = []
+        self._sound_ms = 0.0
+        self._sound_at = 0.0
+        self._sound_dropped = 0
         self._totals: dict[str, float] = {
             "安靜": 0.0,
             "一般人聲": 0.0,
@@ -200,6 +208,7 @@ class AudioMonitor:
             return
 
         now = time.monotonic()
+        self._queue_model_frame(centered, now)
         with self._lock:
             if speech:
                 self._speech_run_frames += 1
@@ -238,6 +247,113 @@ class AudioMonitor:
             self._analysis_counter += 1
             if self._analysis_counter % self.ANALYSIS_EVERY_FRAMES == 0:
                 self._classify_recent_window_locked(now)
+
+    def _queue_model_frame(self, centered: array.array, now: float) -> None:
+        rate = self.sample_rate
+        if rate not in (16000, 32000, 48000):
+            return
+        step = rate // 16000
+        samples = array.array("f", (int(value) / 32768.0 for value in centered[::step]))
+        try:
+            self._sound_queue.put_nowait((samples.tobytes(), now, rate))
+        except queue.Full:
+            self._sound_dropped += 1
+
+    def _save_sound_scores(
+        self,
+        scores: list[tuple[str, float]],
+        frame_time: float,
+        infer_ms: float,
+    ) -> None:
+        with self._lock:
+            self._sound_top = list(scores)
+            self._sound_ms = infer_ms
+            self._sound_at = frame_time
+
+            for event in reversed(self._events):
+                start = float(event.get("start_monotonic", 0.0))
+                end = float(event.get("end_monotonic", time.monotonic()))
+                if start <= frame_time <= end:
+                    score_map = event.setdefault("sound_scores", {})
+                    for label, score in scores:
+                        score_map[label] = max(
+                            float(score_map.get(label, 0.0)),
+                            float(score),
+                        )
+                    break
+
+    def _sound_loop(self) -> None:
+        try:
+            from yamnet_model import HOP, WIN, Yamnet
+            import numpy as np
+
+            model = Yamnet(threads=2)
+            self._sound_status = "已就緒"
+            raw_buffer = array.array("f")
+            active_rate = 0
+            hop = 0
+            frame_size = 0
+            kernel_cache: dict[int, Any] = {}
+
+            while not self._sound_stop.is_set() or not self._sound_queue.empty():
+                try:
+                    payload, frame_time, rate = self._sound_queue.get(timeout=0.1)
+                except queue.Empty:
+                    continue
+
+                if rate not in (16000, 32000, 48000):
+                    continue
+                if rate != active_rate:
+                    raw_buffer.clear()
+                    active_rate = rate
+                    factor = rate // 16000
+                    frame_size = WIN * factor
+                    hop = HOP * factor
+
+                block = array.array("f")
+                block.frombytes(payload)
+                raw_buffer.extend(block)
+
+                while len(raw_buffer) >= frame_size:
+                    raw = np.asarray(raw_buffer[:frame_size], dtype=np.float32)
+                    factor = active_rate // 16000
+                    if factor == 1:
+                        wave = raw
+                    else:
+                        kernel = kernel_cache.get(active_rate)
+                        if kernel is None:
+                            positions = np.arange(31, dtype=np.float32) - 15.0
+                            cutoff = 7500.0 / float(active_rate)
+                            scale = 2.0 * cutoff
+                            kernel = scale * np.sinc(scale * positions) * np.hamming(31)
+                            kernel = kernel / np.sum(kernel)
+                            kernel_cache[active_rate] = kernel
+                        wave = np.convolve(raw, kernel, mode="same")[::factor]
+
+                    if wave.size > WIN:
+                        wave = wave[:WIN]
+                    elif wave.size < WIN:
+                        wave = np.pad(wave, (0, WIN - wave.size))
+
+                    started = time.perf_counter()
+                    scores = model.predict(wave)
+                    infer_ms = (time.perf_counter() - started) * 1000.0
+                    self._save_sound_scores(scores, frame_time, infer_ms)
+                    del raw_buffer[:hop]
+
+        except Exception as exc:
+            self._sound_status = f"不可用：{exc}"
+
+    def sound_snapshot(
+        self,
+    ) -> tuple[str, list[tuple[str, float]], float, int]:
+        with self._lock:
+            return (
+                self._sound_status,
+                list(self._sound_top),
+                self._sound_ms,
+                self._sound_dropped,
+            )
 
     def _classify_recent_window_locked(self, now: float) -> None:
         frames = list(self._recent_frames)
@@ -374,6 +490,7 @@ class AudioMonitor:
             self._current_event = {
                 "id": self._next_event_id,
                 "annotation": "",
+                "sound_scores": {},
                 "state": state,
                 "start_clock": time.strftime("%H:%M:%S"),
                 "end_clock": "進行中",
@@ -430,6 +547,7 @@ class AudioMonitor:
         duration = max(0.0, now - float(self._current_event["start_monotonic"]))
         self._current_event["duration"] = duration
         self._current_event["end_clock"] = time.strftime("%H:%M:%S")
+        self._current_event["end_monotonic"] = now
         self._current_event["closed"] = True
         state = str(self._current_event["state"])
         self._totals[state] = self._totals.get(state, 0.0) + duration
@@ -499,6 +617,13 @@ class AudioMonitor:
         self._candidate_count = 0
         self._current_event = None
         self._analysis_counter = 0
+        self._sound_queue = queue.Queue(maxsize=100)
+        self._sound_stop.clear()
+        self._sound_status = "正在載入模型"
+        self._sound_top = []
+        self._sound_ms = 0.0
+        self._sound_at = 0.0
+        self._sound_dropped = 0
         self._speech_run_frames = 0
         self._session_max_speech_run_frames = 0
         self._speech_ratio = 0.0
@@ -530,6 +655,13 @@ class AudioMonitor:
         self.started_at = time.monotonic()
         self.running = True
 
+        self._sound_thread = threading.Thread(
+            target=self._sound_loop,
+            name="DormMonitorYAMNet",
+            daemon=True,
+        )
+        self._sound_thread.start()
+
         self._worker = threading.Thread(
             target=self._processing_loop,
             name="DormMonitorAudioProcessor",
@@ -553,6 +685,10 @@ class AudioMonitor:
                 self._worker.join(timeout=1.0)
             self._worker = None
             self._stream = None
+            self._sound_stop.set()
+            if self._sound_thread is not None:
+                self._sound_thread.join(timeout=1.0)
+                self._sound_thread = None
             self.running = False
             raise
 
@@ -665,6 +801,7 @@ class AudioMonitor:
             self._current_event = {
                 "id": self._next_event_id,
                 "annotation": "",
+                "sound_scores": {},
                 "state": "分析不可用",
                 "start_clock": time.strftime("%H:%M:%S"),
                 "end_clock": "進行中",
@@ -734,6 +871,7 @@ class AudioMonitor:
             event = {
                 "id": event_id,
                 "annotation": "",
+                "sound_scores": {},
                 "state": "手動標記",
                 "start_clock": time.strftime("%H:%M:%S"),
                 "end_clock": "手動",
@@ -758,7 +896,13 @@ class AudioMonitor:
         now = time.monotonic()
         with self._lock:
             current_state = self._current_state
-            events = [dict(event) for event in self._events]
+            events = [
+                dict(
+                    event,
+                    sound_scores=dict(event.get("sound_scores", {})),
+                )
+                for event in self._events
+            ]
             totals = dict(self._totals)
             current_duration = 0.0
             if self._current_event is not None:
@@ -792,6 +936,10 @@ class AudioMonitor:
 
         with self._lock:
             self._close_current_event_locked(time.monotonic())
+        self._sound_stop.set()
+        if self._sound_thread is not None:
+            self._sound_thread.join(timeout=3.0)
+            self._sound_thread = None
         self.running = False
 
 
@@ -1010,8 +1158,12 @@ class DormMonitorApp:
         state_box.pack(fill="x", pady=(4, 8))
         self.state_var = tk.StringVar(value="等待開始")
         self.state_detail_var = tk.StringVar(value="開始後自動分析，不需要手動標記說話或安靜。")
+        self.sound_var = tk.StringVar(value="YAMNet：等待開始")
         ttk.Label(state_box, textvariable=self.state_var, font=("Segoe UI", 19, "bold")).pack(anchor="w")
         ttk.Label(state_box, textvariable=self.state_detail_var, foreground="#536273").pack(
+            anchor="w", pady=(3, 0)
+        )
+        ttk.Label(state_box, textvariable=self.sound_var, foreground="#245b45").pack(
             anchor="w", pady=(3, 0)
         )
 
@@ -1513,6 +1665,8 @@ class DormMonitorApp:
     def copy_test_report(self) -> None:
         metrics, _samples, dropped = self.monitor.snapshot()
         state, current_duration, events, totals = self.monitor.event_snapshot()
+        sound_status, sound_top, sound_ms, sound_dropped = self.monitor.sound_snapshot()
+        sound_text = ", ".join(f"{name} {score:.2f}" for name, score in sound_top) or "暫無分類結果"
         elapsed = int(time.monotonic() - self.monitor.started_at) if self.monitor.started_at else 0
         cpu = f"{self._last_cpu:.1f}%" if self._last_cpu is not None else "不可用"
         memory = f"{self._last_memory:.1f} MB" if self._last_memory is not None else "不可用"
@@ -1533,6 +1687,15 @@ class DormMonitorApp:
 
         event_lines = []
         for event in events[-300:]:
+            class_map = event.get("sound_scores", {})
+            class_text = ", ".join(
+                f"{name} {float(score):.2f}"
+                for name, score in sorted(
+                    class_map.items(),
+                    key=lambda item: float(item[1]),
+                    reverse=True,
+                )[:5]
+            ) or "無"
             event_lines.append(
                 f"{event.get('start_clock', '--:--:--')} - {event.get('end_clock', '')} | "
                 f"{event.get('state', '')} | {float(event.get('duration', 0.0)):.1f} 秒 | "
@@ -1542,6 +1705,7 @@ class DormMonitorApp:
                 f"事件內最長連續人聲 {float(event.get('max_continuous_speech_ms', 0.0)):.0f} ms | "
                 f"Crest {float(event.get('max_speech_crest_db', 0.0)):.1f} dB | "
                 f"疑似瞬態幀 {float(event.get('max_impulse_ratio', 0.0)) * 100:.0f}% | "
+                f"YAMNet 分數：{class_text} | "
                 f"實際情況：{str(event.get('annotation', '')).strip() or '未標註'}"
             )
 
@@ -1550,6 +1714,10 @@ class DormMonitorApp:
             "",
             f"Python 版本：{sys.version.split()[0]}",
             f"VAD：{'WebRTC VAD Mode 2 可用' if self.monitor.vad_available else '不可用'}",
+            f"YAMNet：{sound_status}",
+            f"YAMNet 最近分類分數（未校準，非概率）：{sound_text}",
+            f"YAMNet 丟棄音訊幀：{sound_dropped}",
+            f"YAMNet 最近一次推理耗時：{sound_ms:.1f} ms",
             f"麥克風設備：{self._selected_device_name or '尚未選擇'}",
             f"取樣率：{sample_rate_text}",
             f"監測時間：{elapsed // 60:02d}:{elapsed % 60:02d}",
@@ -1645,6 +1813,16 @@ class DormMonitorApp:
             metrics, samples, dropped = self.monitor.snapshot()
             state, state_duration, _events, _totals = self.monitor.event_snapshot()
             self.state_var.set(state)
+            sound_status, sound_top, sound_ms, sound_dropped = self.monitor.sound_snapshot()
+            sound_text = "、".join(
+                f"{name} {score:.2f}" for name, score in sound_top[:5]
+            )
+            if sound_text:
+                self.sound_var.set(
+                    f"YAMNet 分類分數（未校準）：{sound_text} | 推理 {sound_ms:.0f}ms | 丟幀 {sound_dropped}"
+                )
+            else:
+                self.sound_var.set(f"YAMNet：{sound_status}")
             noise_floor = metrics.get("noise_floor_dbfs", -160.0)
             speech_ratio = metrics.get("speech_ratio", 0.0) * 100.0
             dc_p95 = metrics.get("dc_p95_abs_fs", 0.0)
@@ -1671,6 +1849,8 @@ class DormMonitorApp:
                 self.status_var.set("狀態：自動監測中")
         else:
             self._render_event_log()
+            sound_status, sound_top, sound_ms, sound_dropped = self.monitor.sound_snapshot()
+            self.sound_var.set(f"YAMNet：{sound_status}")
 
         if (now - self._last_resource_update) >= 2.0:
             cpu, memory = self.resource_sampler.sample()
