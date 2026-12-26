@@ -28,9 +28,10 @@ The goal is **room-level environmental status**, not listening to conversations,
 
 The current prototype provides:
 
-- Windows audio-input device listing and selection.
+- Automatic selection of the built-in Intel Smart Sound Technology microphone array through WASAPI.
 - Live RMS, peak, and relative dBFS readings.
-- Preliminary speech-activity estimation using WebRTC VAD.
+- Preliminary sustained-speech estimation using WebRTC VAD Mode 2 and a minimum continuous-speech duration.
+- DC-offset removal before analysis and input clipping-ratio measurement.
 - Automatic event segmentation for quiet, normal speech, high-volume speech (possible shouting), and other noise.
 - Event start/end times, durations, and cumulative time per state.
 - A short waveform and CPU/RAM readings for the DormMonitor process.
@@ -59,7 +60,7 @@ A reliable scream-classification model, occupancy sensing, cloud sync, and phone
 
 3. On first launch, the script creates a project-local .venv and installs the dependencies listed in requirements.txt.
 
-4. Select the laptop's built-in microphone and click 「開始監測」 (Start Monitoring).
+4. The app automatically selects the built-in Intel WASAPI microphone. Confirm the displayed device name and click 「開始監測」 (Start Monitoring).
 
 If you already cloned the repository, update it from the project directory:
 
@@ -69,7 +70,7 @@ git pull origin main
 
 ### Phase 0 Test
 
-Select the built-in microphone, then let the app run continuously for 10–15 minutes during normal dorm use. It displays the acoustic state and records event transitions automatically; you do not need to press buttons when someone speaks, shouts, or the room becomes quiet. Inform housemates and obtain consent before testing in shared space.
+Confirm that the app automatically selected the built-in Intel WASAPI microphone, then let it run continuously for 10–15 minutes during normal dorm use. It displays the acoustic state and records event transitions automatically; you do not need to press buttons when someone speaks, shouts, or the room becomes quiet. Inform housemates and obtain consent before testing in shared space.
 
 At the end, click **Copy Automatic Event Report** to get event timestamps, time spent in each state, and resource usage. The app does not record audio, transcribe speech, identify speakers, or upload audio.
 
