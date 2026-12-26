@@ -34,6 +34,7 @@ The current prototype provides:
 - DC-offset removal before analysis; reports the latest block and full-session mean, P95, maximum absolute offset, and input clipping ratio.
 - Automatic event segmentation for quiet, normal speech, high-volume speech (possible shouting), and other noise.
 - Event start/end times, durations, and cumulative time per state; separate continuous VAD speech durations for the latest 500 ms window, current run, and full session.
+- A per-event annotation column in the timeline. Double-click to enter the actual sound; annotations are included in copied reports and kept in memory only for the current run.
 - A short waveform, event maximum instantaneous peak and clipping sample count, plus CPU/RAM readings for the DormMonitor process.
 - Brief in-memory audio processing; only numerical summaries and event timestamps are retained in memory, with no audio files created.
 
@@ -72,7 +73,7 @@ git pull origin main
 
 Confirm that the app automatically selected the built-in Intel WASAPI microphone, then let it run continuously for 10–15 minutes during normal dorm use. It displays the acoustic state and records event transitions automatically; you do not need to press buttons when someone speaks, shouts, or the room becomes quiet. Inform housemates and obtain consent before testing in shared space.
 
-At the end, click **Copy Automatic Event Report** to get event timestamps, time spent in each state, and resource usage. The app does not record audio, transcribe speech, identify speakers, or upload audio.
+Each timeline row has an **Actual sound** column. Double-click it to enter labels such as roommate shouting, mouse click, desk knock, or game audio. You can label events live or fill them in later during the same run. Click **Copy Automatic Event Report** to include annotations with event timestamps, state totals, and resource usage. Annotations remain in memory only for the current run. The app does not record audio, transcribe speech, identify speakers, or upload audio.
 
 **Full instructions and the report template:** [Phase 0 Testing Guide](docs/PHASE0-TESTING.md)
 
