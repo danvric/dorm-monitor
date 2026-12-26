@@ -39,7 +39,7 @@ cd dorm-monitor
 - 確認顯示的是 Intel 麥克風陣列 — Windows WASAPI，然後按「開始監測」。不需要手動選擇設備，也不需要在舍友說話或安靜時按任何標記按鈕。
 - 「即時聲音狀態」會自動顯示：安靜、一般人聲、高音量人聲（疑似喊叫）、其他噪音或分析不可用。
 - 「自動事件時間線」會記錄每次狀態切換的開始時間、結束時間、持續秒數及訊號峰值。程式使用 WebRTC VAD Mode 2、最短連續人聲判斷及時間平滑，減少滑鼠點擊等短促聲響造成的人聲誤報。
-- 程式會在分析前移除音訊直流偏移，並額外統計直流偏移與削波比例，檢查麥克風輸入品質。
+- 程式會在分析前移除音訊直流偏移。測試報告會分開列出最新區塊偏移、全程平均偏移、平均絕對偏移、P95 絕對偏移及最大絕對偏移；P95 以 0.1% FS 分箱近似。
 - 測試結束後按「複製自動事件報告」，把完整結果貼回 ChatGPT。即使先按「停止監測」，本次視窗內的事件記錄仍可複製。
 
 ### 4. 做一次真實環境測試
@@ -63,7 +63,7 @@ cd dorm-monitor
 
 ## 測試完成後請回報
 
-按「複製自動事件報告」，直接把剪貼簿內容貼回這裡。報告會自動包含監測時長、狀態累計時間、每段事件的開始／結束時間、VAD 人聲活動比例、峰值、CPU、RAM 和錯誤提示。
+按「複製自動事件報告」，直接把剪貼簿內容貼回這裡。報告會自動包含監測時長、狀態累計時間、每段事件的開始／結束時間、VAD 人聲活動比例、峰值、整段 DC 偏移統計、CPU、RAM 和錯誤提示。
 
 請額外告訴我兩件事：實際有明顯說話或喊叫時，程式是否切換到人聲狀態；你觀察到安靜時，程式是否仍持續報成人聲或噪音。
 
@@ -114,7 +114,7 @@ If Windows displays a microphone privacy prompt, allow desktop apps to use the m
 - Confirm that the displayed device is the Intel microphone array — Windows WASAPI, then click **Start Monitoring**. No manual device selection or event-marking buttons are required.
 - **Live Acoustic State** changes automatically between Quiet, Normal Speech, High-Volume Speech (possible shouting), Other Noise, and Analysis Unavailable.
 - **Automatic Event Timeline** records each state transition with its start time, end time, duration, and peak level. WebRTC VAD Mode 2, minimum sustained-speech checks, and temporal smoothing reduce false speech detections caused by short sounds such as mouse clicks.
-- The app removes audio DC offset before analysis and reports DC offset and clipping ratio to help assess microphone input quality.
+- The app removes audio DC offset before analysis. The report separates the latest-block value from full-session signed mean, mean absolute value, P95 absolute value, and maximum absolute value; P95 is approximated using 0.1% FS histogram bins.
 - At the end, click **Copy Automatic Event Report** and paste it into ChatGPT. You can also stop monitoring first; this session's event history remains available in the window.
 
 ### 4. Test in the real environment
@@ -138,7 +138,7 @@ No audio file is written. Clicking **Stop Monitoring** closes the microphone str
 
 ## Report back after testing
 
-Click **Copy Automatic Event Report** and paste the clipboard contents here. It automatically includes monitoring duration, time spent in each state, event start/end times, VAD speech-activity ratio, peak levels, CPU, RAM, and warnings.
+Click **Copy Automatic Event Report** and paste the clipboard contents here. It automatically includes monitoring duration, time spent in each state, event start/end times, VAD speech-activity ratio, peak levels, full-session DC-offset statistics, CPU, RAM, and warnings.
 
 Also tell me two things: when clear speech or shouting actually happened, did the app switch to a speech state; while the room seemed quiet, did it keep reporting speech or noise?
 
