@@ -106,6 +106,7 @@ Each phase must pass real-world testing before the next phase begins. Phase 0 no
 ## Documentation
 
 - [System Architecture](docs/ARCHITECTURE.md)
+- [Sound Models and YAMNet Specification](docs/MODELS.md)
 - [Roadmap and Acceptance Criteria](docs/ROADMAP.md)
 - [Phase 0 Testing Guide and Report Template](docs/PHASE0-TESTING.md)
 - [Privacy and Network Decisions](docs/PRIVACY-NETWORK.md)
