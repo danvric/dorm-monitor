@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import array
-import cmath
 import math
 import os
 import queue
@@ -31,64 +30,11 @@ BLOCK_SIZE = 2048
 HISTORY_SIZE = 2048
 QUEUE_SIZE = 4
 UI_REFRESH_MS = 250
-SPECTRUM_REFRESH_MS = 500
 
 
 def to_dbfs(value: float) -> float:
     """Convert a normalized digital amplitude to dBFS."""
     return 20.0 * math.log10(max(value, 1e-8))
-
-
-def calculate_spectrum(samples: list[float], sample_rate: int) -> list[tuple[float, float]]:
-    """Return a small Hann-windowed radix-2 FFT spectrum without NumPy."""
-    n = HISTORY_SIZE
-    if len(samples) < n:
-        return []
-
-    data = [
-        complex(
-            samples[i] * (0.5 - 0.5 * math.cos(2.0 * math.pi * i / (n - 1))),
-            0.0,
-        )
-        for i in range(n)
-    ]
-
-    # Bit-reversal permutation.
-    j = 0
-    for i in range(1, n):
-        bit = n >> 1
-        while j & bit:
-            j ^= bit
-            bit >>= 1
-        j ^= bit
-        if i < j:
-            data[i], data[j] = data[j], data[i]
-
-    # Iterative Cooley-Tukey FFT.
-    size = 2
-    while size <= n:
-        half = size // 2
-        step = cmath.exp(-2j * math.pi / size)
-        for start in range(0, n, size):
-            factor = 1.0 + 0.0j
-            for offset in range(half):
-                even = data[start + offset]
-                odd = factor * data[start + offset + half]
-                data[start + offset] = even + odd
-                data[start + offset + half] = even - odd
-                factor *= step
-        size *= 2
-
-    max_frequency = min(8000.0, sample_rate / 2.0)
-    max_bin = min(n // 2, int(max_frequency * n / sample_rate))
-    result: list[tuple[float, float]] = []
-
-    for index in range(1, max_bin + 1):
-        magnitude = abs(data[index]) / (n / 2.0)
-        frequency = index * sample_rate / n
-        result.append((frequency, to_dbfs(magnitude)))
-
-    return result
 
 
 class AudioMonitor:
@@ -680,7 +626,6 @@ class DormMonitorApp:
         self.monitor = AudioMonitor()
         self.resource_sampler = WindowsResourceSampler()
         self.device_map: dict[str, int] = {}
-        self._last_spectrum_update = 0.0
         self._last_resource_update = 0.0
         self._resource_text = "資源資訊：等待取樣"
         self._last_cpu: float | None = None
@@ -1046,7 +991,7 @@ class DormMonitorApp:
             state = str(event.get("state", ""))
             lines.append(
                 f"{event.get('start_clock', '--:--:--')}  {end_clock:>8}  "
-                f"{duration:6.1f}s  {state:<22}  "
+                f"{duration:5.0f}s  {state:<22}  "
                 f"峰值 {float(event.get('max_peak_dbfs', -160.0)):6.1f} dBFS"
             )
         if not lines:
@@ -1171,60 +1116,6 @@ class DormMonitorApp:
             y = mid - value * usable_height / 2
             points.extend((x, y))
         canvas.create_line(*points, fill="#5dd6a0", width=1.5, smooth=False)
-
-    def draw_spectrum(self, samples: list[float]) -> None:
-        canvas = self.spectrum_canvas
-        canvas.delete("all")
-        width = max(canvas.winfo_width(), 300)
-        height = max(canvas.winfo_height(), 100)
-
-        for db in (-20, -40, -60, -80):
-            y = 8 + (-db / 80.0) * (height - 28)
-            canvas.create_line(36, y, width - 8, y, fill="#253440")
-            canvas.create_text(28, y, text=str(db), fill="#9eacb9", anchor="e")
-
-        if len(samples) < HISTORY_SIZE or self.monitor.sample_rate <= 0:
-            canvas.create_text(
-                width / 2,
-                height / 2,
-                text="累積音訊樣本中……",
-                fill="#9eacb9",
-            )
-            return
-
-        spectrum = calculate_spectrum(samples, self.monitor.sample_rate)
-        if not spectrum:
-            return
-
-        max_frequency = max(frequency for frequency, _ in spectrum)
-        plot_left = 40
-        plot_width = max(width - plot_left - 10, 1)
-        plot_top = 8
-        plot_height = max(height - 28, 1)
-        points: list[float] = []
-
-        for frequency, dbfs in spectrum:
-            x = plot_left + (frequency / max_frequency) * plot_width
-            clipped_db = max(-80.0, min(0.0, dbfs))
-            y = plot_top + ((0.0 - clipped_db) / 80.0) * plot_height
-            points.extend((x, y))
-
-        if len(points) >= 4:
-            canvas.create_line(*points, fill="#62b7ff", width=1.5)
-        canvas.create_text(
-            plot_left,
-            height - 5,
-            text="0 Hz",
-            fill="#9eacb9",
-            anchor="sw",
-        )
-        canvas.create_text(
-            width - 10,
-            height - 5,
-            text=f"{max_frequency:.0f} Hz",
-            fill="#9eacb9",
-            anchor="se",
-        )
 
     def refresh_ui(self) -> None:
         now = time.monotonic()
