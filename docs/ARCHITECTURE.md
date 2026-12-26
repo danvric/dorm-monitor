@@ -24,12 +24,11 @@ DormMonitor 分別回答兩個問題：
     │      ▼                                      │
     │  音訊輸入（短暫記憶體緩衝）                  │
     │      │                                      │
-    │      ├── RMS / Peak                          │
-    │      ├── WebRTC VAD（初步人聲活動估計）        │
+    │      ├── RMS / Peak / DC / 削波診斷           │
+    │      ├── WebRTC VAD（人聲活動線索）            │
     │      ├── 背景基線與時間平滑                    │
-    │      └── 自動聲音事件分段                      │
-    │              │                              │
-    │              └──（後續可選）輕量聲音分類模型   │
+    │      ├── YAMNet 521 類聲音分類（旁路觀察）      │
+    │      └── 自動事件分段與數值報告                │
     │              │                              │
     │              ▼                              │
     │        本機狀態判斷                          │
@@ -39,7 +38,7 @@ DormMonitor 分別回答兩個問題：
     └─────────────────────────────────────────────┘
                  不連網、不保存音訊
 
-目前本機原型已加入初步 WebRTC VAD 與自動事件時間線，用於驗證人聲活動、安靜時段和其他噪音的檢測表現。它不建立伺服器、不建立帳戶、不呼叫外部 API；分類準確性仍需在實際宿舍環境中測試。
+目前本機原型已整合 WebRTC VAD、自動事件時間線及量化 YAMNet 521 類聲音分類器。YAMNet 以獨立工作執行緒旁路分析，顯示分類分數、推理耗時和丟幀數；現階段不直接控制狀態或警報。另有麥克風輸入比較工具，可逐一比較 Intel 麥克風不同 Windows 音訊介面的 DC 偏移、去 DC RMS、Peak 和削波。所有音訊只在本機記憶體短暫處理，不建立伺服器、不建立帳戶、不呼叫外部 API。
 
 ### B. 加入存在感測器（可選）
 
@@ -73,8 +72,9 @@ PIR 可作低價比較方案，但對長時間靜坐的人可能沒有持續觸�
 ### 3.1 輸入與緩衝
 
 - 依設備名稱與音訊介面自動選擇 Intel Smart Sound Technology 內置麥克風陣列的 WASAPI 輸入；設備索引不固定硬編碼。
-- 以短區塊串流讀取音訊，在記憶體中即時處理。
-- 不將原始音訊寫入檔案、資料庫、日誌或網絡。
+- 以短區塊串流讀取音訊，在記憶體中即時處理；VAD 與 YAMNet 使用獨立分析流程。
+- YAMNet 量化模型和 521 類標籤在首次啟動時下載到本機 `.models/`，不提交到 Git；後續監測不需要網絡。
+- 不將原始音訊寫入檔案、資料庫、日誌或網絡；僅保留事件時間、分類分數與數值摘要。
 - 輸入設備斷開、權限被拒絕或串流溢出時，狀態設為 unknown 並顯示錯誤。
 
 ### 3.2 音量特徵
@@ -87,7 +87,7 @@ PIR 可作低價比較方案，但對長時間靜坐的人可能沒有持續觸�
 
 ### 3.3 語音活動檢測
 
-目前原型使用 WebRTC VAD Mode 2。VAD 用於估計 20 ms 音訊片段是否像語音，並以連續窗口計算人聲活動比例；另要求至少 80 ms 的連續 VAD 人聲活動，降低滑鼠點擊等短促瞬態造成的誤報。較高的 VAD aggressiveness 可減少誤報，但也可能漏掉較弱的人聲，因此仍需現場驗證。
+目前原型使用 WebRTC VAD Mode 2。VAD 用於估計 20 ms 音訊片段是否像語音，並以連續窗口計算人聲活動比例；目前分類規則對一般人聲要求至少 200 ms 的連續 VAD 活動；高音量人聲要求至少 360 ms，並結合窗口人聲比例、相對背景電平及時間遲滯。短促敲擊另以峰值/RMS 特徵作啟發式過濾。這些規則仍需現場驗證。
 
 VAD 只能給出「疑似人聲活動」線索，不識別語音內容或說話者。遊戲音效、電視、影片和音樂可能造成誤判。
 
@@ -103,18 +103,18 @@ VAD 只能給出「疑似人聲活動」線索，不識別語音內容或說話�
 
 每段事件只保存開始／結束時間、持續時間和數值摘要。高音量人聲不等於已確認尖叫；相關閾值仍須依真實環境校準。
 
-### 3.5 聲音分類模型（後續可選）
+### 3.5 聲音分類模型：YAMNet（已整合，旁路觀察）
 
-只有在 DSP 與 VAD 無法充分區分所需環境聲音時，才考慮加入輕量聲音分類模型。
+目前使用 Google YAMNet 的量化 LiteRT 分類模型。它依 AudioSet 聲音本體輸出 521 類聲音事件分數，包含 Speech、Shout、Yell、Screaming、Singing、Computer keyboard、Clicking、Knock、Mechanical fan 和 Air conditioning 等類別。
 
-- 優先評估小型預訓練聲音分類模型，不從零訓練大型網絡。
-- 可使用 log-Mel 頻譜等特徵作為模型輸入。
-- 分類候選包括 quiet、normal_speech、loud_speech、shouting、mechanical_noise、other_noise 及 unknown。
-- 模型只在本機執行推理；訓練與日常監測分離，不在筆記本背景持續訓練。
-- 每個類別的輸出先視為分數或信心值，必須經獨立測試及概率校準後，才可稱為概率。
-- 模型只判斷聲音類別，不識別說話者，也不分析語音內容。
+- 輸入為 16 kHz 單聲道、0.975 秒、float32 波形；每約 0.48 秒更新一次分類窗口。
+- 模型在本機 CPU 執行，使用獨立工作執行緒；推理時間和丟棄音訊幀數會列入報告。
+- 模型分數尚未針對宿舍環境校準，也不是跨類別可直接比較的真實概率；現階段只顯示前列分數及事件期間的類別分數，不直接控制警報。
+- 目前的主要驗證目標是旁邊舍友的大聲喊叫；同時觀察筆記本風扇、遊戲音效及其他房間聲音是否造成混淆。
+- 麥克風輸入介面比較工具會量測 Intel WASAPI、MME、DirectSound 等可用路徑的 DC 偏移、AC RMS、Peak 和削波，協助定位 OBS 與會議軟件收音差異可能來自哪個輸入鏈路。
+- 不識別說話者，不分析語音內容，不從零訓練大型模型。只有在 YAMNet 不足以區分目標聲音時，才評估微調或其他模型。
 
-如果 Phase 1 已足夠滿足需求，就不加入 ML，以降低依賴和資源消耗。
+後續狀態引擎將結合 YAMNet 類別分數、VAD、人聲持續時間與相對聲音強度；在完成宿舍環境驗證及誤報／漏報評估前，不以單一模型分數觸發警報。
 
 ### 3.6 降低誤報
 
@@ -250,8 +250,9 @@ This is not traffic forwarding, hotspot sharing, or network bridging. Each devic
 ### 3.1 Input and buffering
 
 - Automatically select the built-in Intel Smart Sound Technology microphone array through WASAPI by matching its name and host API.
-- Read short audio blocks and process them in memory.
-- Never write raw audio to files, databases, logs, or network requests.
+- Read short audio blocks in memory; VAD and YAMNet use separate analysis workflows.
+- Download the quantized YAMNet model and 521-class label map to the local `.models/` folder during first setup; do not commit them to Git. Monitoring requires no network after setup.
+- Never write raw audio to files, databases, logs, or network requests; retain only event times, class scores, and numeric summaries.
 - If the device disconnects, permission is denied, or the stream overflows, set the state to unknown and show an error.
 
 ### 3.2 Level features
@@ -264,7 +265,7 @@ This is a digital level relative to full scale, not calibrated dB SPL. Windows m
 
 ### 3.3 Voice Activity Detection
 
-The current prototype uses WebRTC VAD Mode 2. It estimates whether each 20 ms audio frame resembles speech and calculates speech activity over rolling windows; it also requires at least 80 ms of continuous VAD-positive frames to reduce false detections from brief transients such as mouse clicks. Higher VAD aggressiveness can reduce false positives but may also miss quieter speech, so field validation remains necessary.
+The current prototype uses WebRTC VAD Mode 2. It estimates whether each 20 ms audio frame resembles speech and calculates speech activity over rolling windows. The current speech heuristic requires at least 200 ms of continuous VAD activity for normal speech and 360 ms for high-volume speech, together with window speech ratios, relative background level, and temporal hysteresis. Peak/RMS features provide a separate heuristic filter for short impacts. Higher VAD aggressiveness can reduce false positives but may also miss quieter speech, so field validation remains necessary.
 
 VAD provides evidence of likely speech activity; it does not recognize speech content or identify speakers. Game effects, television, videos, and music may cause false positives.
 
@@ -280,18 +281,18 @@ The program continuously analyzes short audio frames and automatically creates s
 
 Each event stores only its start/end times, duration, and numerical summaries. High-volume speech is not confirmed scream detection; thresholds still require calibration in the real environment.
 
-### 3.5 Sound-classification model (optional later)
+### 3.5 Sound classification: YAMNet (integrated, shadow mode)
 
-Consider a lightweight sound-classification model only if DSP and VAD cannot distinguish the environmental sound categories the project needs.
+The current prototype uses Google's quantized YAMNet LiteRT classification model. It outputs scores for 521 AudioSet sound-event classes, including Speech, Shout, Yell, Screaming, Singing, Computer keyboard, Clicking, Knock, Mechanical fan, and Air conditioning.
 
-- Evaluate small pretrained audio-classification models before considering training a large network from scratch.
-- Features such as log-Mel spectrograms may be used as model input.
-- Candidate classes include quiet, normal_speech, loud_speech, shouting, mechanical_noise, other_noise, and unknown.
-- Run inference locally. Separate model training from everyday monitoring; do not train continuously in the laptop background.
-- Treat model outputs as scores or confidence values until they have been tested on independent data and probability-calibrated.
-- The model classifies sound types only. It does not identify speakers or analyze speech content.
+- Input is a 16 kHz mono float32 waveform, 0.975 seconds per window, with a new classification window about every 0.48 seconds.
+- Inference runs locally on the CPU in a separate worker thread; inference time and dropped model frames are included in the report.
+- Scores are not calibrated for the dormitory and are not directly comparable as true cross-class probabilities. In the current stage they are displayed as top scores and per-event class scores only; they do not control alerts.
+- The main validation target is the nearby roommate's loud shouting. The model must also be checked for confusion with the laptop fan, game audio, and other room sounds.
+- The microphone comparison tool measures DC offset, AC RMS, peak, and clipping across available Intel WASAPI, MME, and DirectSound paths. This helps investigate why OBS and meeting apps may capture different levels.
+- The model classifies sound events only. It does not identify speakers or analyze speech content. Do not train a large network from scratch. Consider fine-tuning or another model only if YAMNet cannot distinguish the target sounds.
 
-If Phase 1 already meets the requirements, do not add ML. Avoid unnecessary dependencies and resource use.
+The future state engine may combine YAMNet class scores, VAD, speech duration, and relative sound level. Do not trigger alerts from one model score before the dormitory-specific false-positive and missed-event rates have been evaluated.
 
 ### 3.6 False-positive reduction
 
