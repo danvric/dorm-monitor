@@ -74,6 +74,8 @@ class AudioMonitor:
         self._candidate_count = 0
         self._current_event: dict[str, Any] | None = None
         self._analysis_counter = 0
+        self._speech_run_frames = 0
+        self._session_max_speech_run_frames = 0
         self._speech_ratio = 0.0
         self._noise_floor_dbfs: float | None = None
         self._latest: dict[str, float] = {
@@ -86,7 +88,9 @@ class AudioMonitor:
             "voice_dbfs": -160.0,
             "dc_latest_fs": 0.0,
             "clip_ratio": 0.0,
-            "max_speech_run_ms": 0.0,
+            "window_speech_run_ms": 0.0,
+            "speech_run_current_ms": 0.0,
+            "speech_run_max_ms": 0.0,
         }
         self._dropped_blocks = 0
         self.callback_warning = ""
@@ -195,6 +199,27 @@ class AudioMonitor:
 
         now = time.monotonic()
         with self._lock:
+            if speech:
+                self._speech_run_frames += 1
+                self._session_max_speech_run_frames = max(
+                    self._session_max_speech_run_frames,
+                    self._speech_run_frames,
+                )
+            else:
+                self._speech_run_frames = 0
+
+            current_run_ms = self._speech_run_frames * self.FRAME_DURATION_MS
+            session_max_run_ms = (
+                self._session_max_speech_run_frames * self.FRAME_DURATION_MS
+            )
+            self._latest["speech_run_current_ms"] = current_run_ms
+            self._latest["speech_run_max_ms"] = session_max_run_ms
+            if self._current_event is not None:
+                self._current_event["max_continuous_speech_ms"] = max(
+                    float(self._current_event.get("max_continuous_speech_ms", 0.0)),
+                    current_run_ms,
+                )
+
             self._recent_frames.append(
                 {
                     "speech": speech,
@@ -325,7 +350,7 @@ class AudioMonitor:
         self._latest["voice_dbfs"] = voice_level
         self._latest["speech_crest_db"] = median_speech_crest
         self._latest["impulse_ratio"] = impulse_ratio
-        self._latest["max_speech_run_ms"] = max_speech_run * self.FRAME_DURATION_MS
+        self._latest["window_speech_run_ms"] = max_speech_run * self.FRAME_DURATION_MS
 
         if state != self._candidate_state:
             self._candidate_state = state
@@ -354,6 +379,9 @@ class AudioMonitor:
                 "max_peak_dbfs": max(float(frame["peak_dbfs"]) for frame in frames),
                 "max_speech_ratio": speech_ratio,
                 "max_speech_run_ms": max_speech_run * self.FRAME_DURATION_MS,
+                "max_continuous_speech_ms": (
+                    self._speech_run_frames * self.FRAME_DURATION_MS
+                ),
                 "max_speech_crest_db": median_speech_crest,
                 "max_impulse_ratio": impulse_ratio,
                 "closed": False,
@@ -376,6 +404,10 @@ class AudioMonitor:
             self._current_event["max_speech_run_ms"] = max(
                 float(self._current_event.get("max_speech_run_ms", 0.0)),
                 max_speech_run * self.FRAME_DURATION_MS,
+            )
+            self._current_event["max_continuous_speech_ms"] = max(
+                float(self._current_event.get("max_continuous_speech_ms", 0.0)),
+                self._speech_run_frames * self.FRAME_DURATION_MS,
             )
             self._current_event["max_speech_crest_db"] = max(
                 float(self._current_event.get("max_speech_crest_db", 0.0)),
@@ -461,6 +493,8 @@ class AudioMonitor:
         self._candidate_count = 0
         self._current_event = None
         self._analysis_counter = 0
+        self._speech_run_frames = 0
+        self._session_max_speech_run_frames = 0
         self._speech_ratio = 0.0
         self._noise_floor_dbfs = None
         with self._lock:
@@ -480,6 +514,9 @@ class AudioMonitor:
                 "voice_dbfs": -160.0,
                 "speech_crest_db": 0.0,
                 "impulse_ratio": 0.0,
+                "window_speech_run_ms": 0.0,
+                "speech_run_current_ms": 0.0,
+                "speech_run_max_ms": 0.0,
                 "dc_latest_fs": 0.0,
                 "clip_ratio": 0.0,
                 "max_speech_run_ms": 0.0,
@@ -666,6 +703,8 @@ class AudioMonitor:
         with self._lock:
             metrics = dict(self._latest)
             metrics.update(self._dc_summary_locked())
+            metrics["clip_samples"] = float(self._clip_samples)
+            metrics["total_samples"] = float(self._total_samples)
             samples = list(self._history)
         return metrics, samples, self._dropped_blocks
 
@@ -1311,9 +1350,10 @@ class DormMonitorApp:
             event_lines.append(
                 f"{event.get('start_clock', '--:--:--')} - {event.get('end_clock', '')} | "
                 f"{event.get('state', '')} | {float(event.get('duration', 0.0)):.1f} 秒 | "
-                f"Peak {float(event.get('max_peak_dbfs', -160.0)):.1f} dBFS | "
+                f"事件內最大瞬間 Peak {float(event.get('max_peak_dbfs', -160.0)):.1f} dBFS | "
                 f"人聲比例最高 {float(event.get('max_speech_ratio', 0.0)) * 100:.0f}% | "
-                f"最長連續人聲 {float(event.get('max_speech_run_ms', 0.0)):.0f} ms | "
+                f"窗口內最長連續人聲 {float(event.get('max_speech_run_ms', 0.0)):.0f} ms | "
+                f"事件內最長連續人聲 {float(event.get('max_continuous_speech_ms', 0.0)):.0f} ms | "
                 f"Crest {float(event.get('max_speech_crest_db', 0.0)):.1f} dB | "
                 f"疑似瞬態幀 {float(event.get('max_impulse_ratio', 0.0)) * 100:.0f}%"
             )
@@ -1330,7 +1370,9 @@ class DormMonitorApp:
             f"目前 RMS：{metrics['dbfs']:.1f} dBFS",
             f"目前 Peak：{metrics['peak_dbfs']:.1f} dBFS",
             f"目前 VAD 人聲比例：{metrics.get('speech_ratio', 0.0) * 100:.1f}%",
-            f"最長連續 VAD 人聲：{metrics.get('max_speech_run_ms', 0.0):.0f} ms",
+            f"最近 500ms 窗口內最長連續 VAD 人聲：{metrics.get('window_speech_run_ms', 0.0):.0f} ms",
+            f"目前連續 VAD 人聲：{metrics.get('speech_run_current_ms', 0.0):.0f} ms",
+            f"本次監測最長連續 VAD 人聲：{metrics.get('speech_run_max_ms', 0.0):.0f} ms",
             f"VAD 人聲幀峰值/RMS 差中位數：{metrics.get('speech_crest_db', 0.0):.1f} dB",
             f"疑似瞬態人聲幀比例：{metrics.get('impulse_ratio', 0.0) * 100:.1f}%",
             f"估計背景噪聲基線：{metrics.get('noise_floor_dbfs', -160.0):.1f} dBFS",
@@ -1342,6 +1384,7 @@ class DormMonitorApp:
             f"全程最大絕對 DC 偏移：{metrics.get('dc_max_abs_fs', 0.0):.3f}% FS",
             f"DC 統計區塊數：{int(metrics.get('dc_blocks', 0.0))}",
             f"削波樣本比例：{metrics.get('clip_ratio', 0.0):.5f}%",
+            f"削波樣本數：{int(metrics.get('clip_samples', 0.0))} / {int(metrics.get('total_samples', 0.0))}",
             f"峰值與 RMS 差：{metrics['peak_dbfs'] - metrics['dbfs']:.1f} dB",
             f"程序 CPU：{cpu}",
             f"程序 RAM：{memory}",
@@ -1356,7 +1399,7 @@ class DormMonitorApp:
             "",
             "判讀限制：提高連續人聲比例與時長門檻，並使用峰值/RMS 差辨識短促敲擊型瞬態；這是啟發式過濾，仍需真實環境驗證。",
             "高音量人聲需更長、更連續的人聲活動，並加入音量遲滯與狀態穩定確認；仍無法可靠確認尖叫，遊戲音效、電視及音樂可能造成誤判。",
-            "DC 偏移已在訊號分析前去除；報告中的 P95 使用 0.1% FS 寬度的直方圖分箱近似。削波比例用於檢查輸入是否接近數碼滿刻度。",
+            "DC 偏移已在訊號分析前去除；報告中的 P95 使用 0.1% FS 寬度的直方圖分箱近似。削波比例與削波樣本數用於檢查輸入是否接近數碼滿刻度。事件 Peak 是該事件期間出現過的最大瞬間值。",
             "只保存本次運行中的數值摘要與事件時間，不保存原始音訊、不轉錄語音、不上傳音訊。",
         ]
         self.root.clipboard_clear()
