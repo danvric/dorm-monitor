@@ -106,6 +106,7 @@ git pull origin main
 ## 文件
 
 - [系統架構](docs/ARCHITECTURE.md)
+- [聲音模型與 YAMNet 規格](docs/MODELS.md)
 - [開發路線與驗收標準](docs/ROADMAP.md)
 - [Phase 0 測試指南與回報格式](docs/PHASE0-TESTING.md)
 - [隱私與網絡設計決策](docs/PRIVACY-NETWORK.md)
