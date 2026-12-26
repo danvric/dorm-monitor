@@ -4,21 +4,27 @@
 
 [繁體中文](README.md) · [English](README.en.md)
 
-DormMonitor is a low-cost Windows project for monitoring a dormitory environment. It starts by analyzing sound levels and audio features through a laptop's built-in microphone. Sound classification, human-presence sensing, and remote phone access may be added later if testing shows they are useful.
+## Why This Project Exists
 
-**Design principle: validate first, expand later; use existing hardware before buying anything.**
+DormMonitor started with a practical dormitory problem: roommates often shout while playing games, making the room unsuitable for focused study or work. I sometimes take my laptop elsewhere to find a quieter place to work, but I would rather leave it in the dormitory and know when the room has become quiet again — and, if possible, whether it may be unoccupied — so I can decide when to return without repeatedly checking in person.
+
+The intended setup is a laptop that monitors the room locally with a low resource footprint, while I check a simple status from my phone when I am away. The phone may use mobile data while the laptop uses the campus network, so remote access must be designed separately and only in ways permitted by campus network rules.
+
+The goal is **room-level environmental status**, not listening to conversations, identifying speakers, or tracking roommates. Audio can help estimate whether the environment is noisy, but it cannot prove that the room is occupied or empty. Sound conditions and human presence must be measured separately.
 
 ## Project Goals
 
-- Check whether the dormitory is currently quiet enough for focused work.
-- Keep audio state and human-presence state separate. A quiet room does not prove that it is empty.
-- Keep CPU, memory, disk, and network use low enough for long-running operation.
-- Process audio locally by default. Do not record, store, or upload raw audio.
-- Disclose any sensing in a shared dormitory to housemates and obtain their consent.
+- **Estimate the acoustic environment:** distinguish, as reliably as practical, quiet conditions, speech activity, louder speech, continuous mechanical noise, and unknown conditions — helping me decide whether the dormitory is suitable for returning to work.
+- **Estimate room presence independently:** if needed, add a non-imaging presence sensor later, with housemates' informed consent. The microphone itself must not be used to declare a room empty.
+- **Make the status viewable on a phone:** the eventual status should show the acoustic state, presence-sensor state, last update time, and whether the laptop is online, so I can decide whether to return.
+- **Keep cost and resource use low:** start with the existing Windows laptop and built-in microphone. Buy a sensor or add a heavier model only when testing demonstrates a real need.
+- **Protect privacy:** process audio briefly on the laptop by default; do not record, store, or upload raw audio. Disclose sensing in shared space and obtain housemates' consent.
+
+**Design principle: solve the actual problem before choosing technology; validate before expanding; avoid complexity that does not improve the result.**
 
 ## Project Status
 
-**Current version: Phase 0 — microphone diagnostic prototype, awaiting a real-device test.**
+**Current version: Phase 0 — microphone diagnostic prototype. Initial application runtime testing is complete; acoustic discrimination has not yet been validated.**
 
 The current prototype provides:
 
@@ -71,13 +77,13 @@ The window displays the application's CPU and RAM use. Run it for about five min
 
 | Phase | Scope | Status |
 |---|---|---|
-| Phase 0 | Microphone, level, waveform, spectrum, and resource diagnostics | Prototype committed; awaiting test |
+| Phase 0 | Microphone, level, waveform, spectrum, and resource diagnostics | Initial runtime test complete; acoustic performance not yet validated |
 | Phase 1 | Lightweight DSP, noise-floor baseline, and VAD | Not started |
 | Phase 2 | Lightweight machine-learning sound classification and probability calibration | Planned |
 | Phase 3 | Optional human-presence sensor (for example, mmWave) | Planned; not required |
 | Phase 4 | Mobile status page and notifications | To be evaluated after campus network rules are checked |
 
-Each phase must pass real-world testing before the next phase begins. Model training will not run continuously on the laptop; normal monitoring is designed around low-resource inference.
+Each phase must pass real-world testing before the next phase begins. Phase 1 first tests whether conventional signal processing and VAD are sufficient; Phase 2 is considered only if the actual requirements remain unmet. Presence sensing and mobile access are separate modules needed for the eventual use case, not extensions of audio classification. Model training will not run continuously on the laptop; normal monitoring is designed around low-resource inference.
 
 ## Privacy and Network Principles
 
