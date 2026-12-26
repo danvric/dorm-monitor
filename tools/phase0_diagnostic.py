@@ -65,6 +65,7 @@ class AudioMonitor:
         self._sound_ms = 0.0
         self._sound_at = 0.0
         self._sound_dropped = 0
+        self._sound_generation = 0
         self._totals: dict[str, float] = {
             "安靜": 0.0,
             "一般人聲": 0.0,
@@ -264,8 +265,11 @@ class AudioMonitor:
         scores: list[tuple[str, float]],
         frame_time: float,
         infer_ms: float,
+        generation: int,
     ) -> None:
         with self._lock:
+            if generation != self._sound_generation:
+                return
             self._sound_top = list(scores)
             self._sound_ms = infer_ms
             self._sound_at = frame_time
@@ -286,13 +290,16 @@ class AudioMonitor:
         self,
         audio_queue: queue.Queue[tuple[bytes, float, int]],
         stop_event: threading.Event,
+        generation: int,
     ) -> None:
         try:
             from yamnet_model import HOP, WIN, Yamnet
             import numpy as np
 
             model = Yamnet(threads=2)
-            self._sound_status = "已就緒"
+            with self._lock:
+                if generation == self._sound_generation:
+                    self._sound_status = "已就緒"
             raw_buffer = array.array("f")
             active_rate = 0
             hop = 0
@@ -349,11 +356,18 @@ class AudioMonitor:
                     started = time.perf_counter()
                     scores = model.predict(wave)
                     infer_ms = (time.perf_counter() - started) * 1000.0
-                    self._save_sound_scores(scores, frame_time, infer_ms)
+                    self._save_sound_scores(
+                        scores,
+                        frame_time,
+                        infer_ms,
+                        generation,
+                    )
                     del raw_buffer[:hop]
 
         except Exception as exc:
-            self._sound_status = f"不可用：{exc}"
+            with self._lock:
+                if generation == self._sound_generation:
+                    self._sound_status = f"不可用：{exc}"
 
     def sound_snapshot(
         self,
@@ -628,6 +642,8 @@ class AudioMonitor:
         self._candidate_count = 0
         self._current_event = None
         self._analysis_counter = 0
+        self._sound_generation += 1
+        sound_generation = self._sound_generation
         self._sound_queue = queue.Queue(maxsize=100)
         self._sound_stop = threading.Event()
         self._sound_status = "正在載入模型"
@@ -668,7 +684,7 @@ class AudioMonitor:
 
         self._sound_thread = threading.Thread(
             target=self._sound_loop,
-            args=(self._sound_queue, self._sound_stop),
+            args=(self._sound_queue, self._sound_stop, sound_generation),
             name="DormMonitorYAMNet",
             daemon=True,
         )
