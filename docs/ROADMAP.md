@@ -15,21 +15,24 @@
 - [x] 顯示 RMS、Peak、dBFS、波形及 FFT 頻譜。
 - [x] 顯示程序 CPU 與 RAM。
 - [x] 使用短時記憶體緩衝，不建立錄音檔案。
-- [ ] 在實際 Windows 筆記本上確認內置麥克風收音。
-- [ ] 測試安靜、人聲、不同距離及持續背景噪聲。
+- [x] 整合初步 WebRTC VAD，連續估計人聲活動。
+- [x] 自動建立安靜、一般人聲、高音量人聲及其他噪音的事件時間線。
+- [x] 自動統計各狀態持續時間，支援複製數值報告。
+- [ ] 在實際 Windows 筆記本上確認內置麥克風收音及事件時間線。
+- [ ] 在實際宿舍聲學環境中測試漏報、誤報及高音量人聲判斷。
 - [ ] 觀察 CPU、RAM、丟棄區塊及風扇變化。
 
-**驗收標準：** 麥克風能穩定輸入；安靜與正常說話有可觀察的訊號差異；程序資源消耗可接受；不錄音、不保存音訊、不需要網絡。
+**驗收標準：** 能連續自動記錄聲音狀態，不依賴使用者即時按鍵；在真實宿舍環境中具有可接受的事件檢出表現；資源消耗可接受；不錄音、不保存或上傳原始音訊。
 
-## Phase 1 — DSP 與語音活動檢測
+## Phase 1 — 聲學判斷校準與穩定性
 
-- [ ] 建立背景噪聲基線及可調閾值。
-- [ ] 使用 RMS、Peak、頻譜特徵偵測明顯聲音活動。
-- [ ] 評估並加入 WebRTC VAD。
-- [ ] 加入時間平滑及遲滯，減少瞬間噪聲誤報。
-- [ ] 保留 unknown 狀態及設備錯誤狀態。
+- [ ] 根據實測資料校準背景噪聲基線及高音量判斷閾值。
+- [ ] 改善一般人聲與高音量人聲的區分。
+- [ ] 測試遊戲音效、音樂、影片及風扇造成的誤報。
+- [ ] 調整時間平滑與遲滯，兼顧即時性及誤報控制。
+- [ ] 完善低置信度、設備錯誤及丟失音訊區塊的 unknown 狀態。
 
-**驗收標準：** 本機可穩定輸出 quiet、speech_likely、non_speech_noise、unknown；不識別說話者、不轉錄語音；不保存或上傳原始音訊。
+**驗收標準：** 本機可穩定輸出安靜、疑似人聲、高音量人聲、其他噪音及未知狀態；狀態時間線能反映實際環境變化；不識別說話者、不轉錄語音；不保存或上傳原始音訊。
 
 ## Phase 2 — 輕量機器學習聲音分類
 
@@ -109,21 +112,24 @@ This roadmap uses staged acceptance. A phase must pass its tests before the next
 - [x] Display RMS, peak, dBFS, waveform, and FFT spectrum.
 - [x] Display process CPU and RAM usage.
 - [x] Use short in-memory buffers without creating audio recordings.
-- [ ] Verify microphone capture on the actual Windows laptop.
-- [ ] Test silence, speech, different distances, and continuous background noise.
+- [x] Integrate preliminary WebRTC VAD for continuous speech-activity estimation.
+- [x] Automatically segment quiet, normal speech, high-volume speech, and other-noise events.
+- [x] Track time spent in each state and copy a numerical event report.
+- [ ] Verify microphone capture and the event timeline on the actual Windows laptop.
+- [ ] Test missed events, false positives, and high-volume speech estimates in the real dormitory environment.
 - [ ] Observe CPU, RAM, dropped blocks, and fan behavior.
 
-**Acceptance criteria:** Stable microphone input; observable signal difference between silence and normal speech; acceptable resource use; no recording or storage of raw audio; no network requirement.
+**Acceptance criteria:** Automatically track acoustic states without requiring the user to mark events in real time; achieve acceptable event-detection performance in the real dormitory environment; maintain acceptable resource use; never record, store, or upload raw audio.
 
-## Phase 1 — DSP and Voice Activity Detection
+## Phase 1 — Acoustic calibration and reliability
 
-- [ ] Establish a background-noise baseline and configurable thresholds.
-- [ ] Use RMS, peak, and spectral features to detect significant sound activity.
-- [ ] Evaluate and integrate WebRTC VAD.
-- [ ] Add temporal smoothing and hysteresis to reduce transient-noise false positives.
-- [ ] Preserve unknown and device-error states.
+- [ ] Calibrate the background-noise baseline and high-volume thresholds using observed conditions.
+- [ ] Improve the distinction between ordinary and high-volume speech.
+- [ ] Test false positives caused by game effects, music, videos, and fans.
+- [ ] Tune temporal smoothing and hysteresis to balance responsiveness and false alarms.
+- [ ] Improve unknown states for low confidence, device errors, and dropped audio blocks.
 
-**Acceptance criteria:** Stable local outputs of quiet, speech_likely, non_speech_noise, and unknown. No speaker identification or speech transcription. No raw-audio storage or upload.
+**Acceptance criteria:** Stable local states for quiet, likely speech, high-volume speech, other noise, and unknown; an event timeline that reflects real environmental changes; no speaker identification or transcription; no raw-audio storage or upload.
 
 ## Phase 2 — Lightweight machine-learning sound classification
 
