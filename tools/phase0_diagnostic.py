@@ -724,6 +724,33 @@ class AudioMonitor:
                     return True
         return False
 
+    def add_manual_marker(self) -> int:
+        """Insert a timestamped marker without changing acoustic state totals."""
+        now = time.monotonic()
+        with self._lock:
+            event_id = self._next_event_id
+            self._next_event_id += 1
+            event = {
+                "id": event_id,
+                "annotation": "",
+                "state": "手動標記",
+                "start_clock": time.strftime("%H:%M:%S"),
+                "end_clock": "手動",
+                "start_monotonic": now,
+                "duration": 0.0,
+                "max_rms_dbfs": float(self._latest.get("dbfs", -160.0)),
+                "max_peak_dbfs": float(self._latest.get("peak_dbfs", -160.0)),
+                "max_speech_ratio": float(self._latest.get("speech_ratio", 0.0)),
+                "max_speech_run_ms": float(self._latest.get("window_speech_run_ms", 0.0)),
+                "max_continuous_speech_ms": float(self._latest.get("speech_run_current_ms", 0.0)),
+                "max_speech_crest_db": float(self._latest.get("speech_crest_db", 0.0)),
+                "max_impulse_ratio": float(self._latest.get("impulse_ratio", 0.0)),
+                "manual": True,
+                "closed": True,
+            }
+            self._events.append(event)
+            return event_id
+
     def event_snapshot(
         self,
     ) -> tuple[str, float, list[dict[str, Any]], dict[str, float]]:
@@ -737,9 +764,11 @@ class AudioMonitor:
                 current_duration = max(
                     0.0, now - float(self._current_event["start_monotonic"])
                 )
-                if events:
-                    events[-1]["duration"] = current_duration
-                    events[-1]["end_clock"] = "進行中"
+                for event in events:
+                    if int(event.get("id", -1)) == int(self._current_event.get("id", -2)):
+                        event["duration"] = current_duration
+                        event["end_clock"] = "進行中"
+                        break
                 totals[current_state] = totals.get(current_state, 0.0) + current_duration
             return current_state, current_duration, events, totals
 
@@ -1000,6 +1029,18 @@ class DormMonitorApp:
             padding=8,
         )
         events_box.pack(fill="both", expand=True, pady=(0, 8))
+        event_tools = ttk.Frame(events_box)
+        event_tools.pack(fill="x", pady=(0, 5))
+        ttk.Button(
+            event_tools,
+            text="標記此刻",
+            command=self.mark_now,
+        ).pack(side="left")
+        ttk.Label(
+            event_tools,
+            text="聽到聲音但時間線沒有新增事件時，按此按鈕補登。",
+            foreground="#536273",
+        ).pack(side="left", padx=(8, 0))
         event_frame = ttk.Frame(events_box)
         event_frame.pack(fill="both", expand=True)
         cols = ("start", "end", "duration", "state", "peak", "note")
@@ -1337,6 +1378,22 @@ class DormMonitorApp:
         self.status_var.set("狀態：自動監測中（本機）")
         self.start_button.configure(state="disabled")
         self.stop_button.configure(state="normal")
+
+    def mark_now(self) -> None:
+        if not self.monitor.running:
+            messagebox.showinfo(
+                "尚未開始監測",
+                "請先開始監測，再於聲音發生時按「標記此刻」。",
+                parent=self.root,
+            )
+            return
+
+        self.monitor.add_manual_marker()
+        self._render_event_log()
+        items = self.event_tree.get_children()
+        if items:
+            self.event_tree.see(items[-1])
+        self.status_var.set("已新增人工標記：雙擊該列最後一欄填寫實際情況")
 
     def _edit_event_note(self, event: Any) -> None:
         item = self.event_tree.identify_row(event.y)
