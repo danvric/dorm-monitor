@@ -43,6 +43,7 @@ class AudioMonitor:
     FRAME_DURATION_MS = 20
     ANALYSIS_EVERY_FRAMES = 5
     EVENT_HISTORY_LIMIT = 3000
+    DC_HIST_BINS = 1001
 
     def __init__(self) -> None:
         self._audio_queue: queue.Queue[bytes] = queue.Queue(maxsize=QUEUE_SIZE)
@@ -63,6 +64,11 @@ class AudioMonitor:
         }
         self._clip_samples = 0
         self._total_samples = 0
+        self._dc_blocks = 0
+        self._dc_sum_fs = 0.0
+        self._dc_abs_sum_fs = 0.0
+        self._dc_abs_max_fs = 0.0
+        self._dc_hist = [0] * self.DC_HIST_BINS
         self._current_state = "分析中"
         self._candidate_state = "分析中"
         self._candidate_count = 0
@@ -78,7 +84,7 @@ class AudioMonitor:
             "speech_ratio": 0.0,
             "noise_floor_dbfs": -160.0,
             "voice_dbfs": -160.0,
-            "dc_offset_fs": 0.0,
+            "dc_latest_fs": 0.0,
             "clip_ratio": 0.0,
             "max_speech_run_ms": 0.0,
         }
@@ -400,6 +406,11 @@ class AudioMonitor:
         self._noise_floor_dbfs = None
         with self._lock:
             self._history.clear()
+            self._dc_blocks = 0
+            self._dc_sum_fs = 0.0
+            self._dc_abs_sum_fs = 0.0
+            self._dc_abs_max_fs = 0.0
+            self._dc_hist = [0] * self.DC_HIST_BINS
             self._latest = {
                 "rms": 0.0,
                 "peak": 0.0,
@@ -408,7 +419,7 @@ class AudioMonitor:
                 "speech_ratio": 0.0,
                 "noise_floor_dbfs": -160.0,
                 "voice_dbfs": -160.0,
-                "dc_offset_fs": 0.0,
+                "dc_latest_fs": 0.0,
                 "clip_ratio": 0.0,
                 "max_speech_run_ms": 0.0,
             }
@@ -505,6 +516,12 @@ class AudioMonitor:
 
                 self._clip_samples += clipped
                 self._total_samples += count
+                dc_offset_fs = (dc_offset / 32768.0) * 100.0
+                abs_dc_offset_fs = abs(dc_offset_fs)
+                dc_bucket = min(
+                    self.DC_HIST_BINS - 1,
+                    int(abs_dc_offset_fs * 10.0),
+                )
                 clip_ratio = (
                     100.0 * self._clip_samples / self._total_samples
                     if self._total_samples else 0.0
@@ -516,8 +533,13 @@ class AudioMonitor:
                     self._latest["peak"] = peak
                     self._latest["dbfs"] = to_dbfs(rms)
                     self._latest["peak_dbfs"] = to_dbfs(peak)
-                    self._latest["dc_offset_fs"] = (dc_offset / 32768.0) * 100.0
+                    self._latest["dc_latest_fs"] = dc_offset_fs
                     self._latest["clip_ratio"] = clip_ratio
+                    self._dc_blocks += 1
+                    self._dc_sum_fs += dc_offset_fs
+                    self._dc_abs_sum_fs += abs_dc_offset_fs
+                    self._dc_abs_max_fs = max(self._dc_abs_max_fs, abs_dc_offset_fs)
+                    self._dc_hist[dc_bucket] += 1
 
                 frame_buffer.extend(payload)
                 while len(frame_buffer) >= frame_byte_count:
@@ -550,9 +572,39 @@ class AudioMonitor:
             }
             self._events.append(self._current_event)
 
+    def _dc_summary_locked(self) -> dict[str, float]:
+        blocks = self._dc_blocks
+        if blocks <= 0:
+            return {
+                "dc_mean_fs": 0.0,
+                "dc_mean_abs_fs": 0.0,
+                "dc_p95_abs_fs": 0.0,
+                "dc_max_abs_fs": 0.0,
+                "dc_blocks": 0.0,
+            }
+
+        target = math.ceil(blocks * 0.95)
+        seen = 0
+        p95 = 0.0
+        for index, count in enumerate(self._dc_hist):
+            seen += count
+            if seen >= target:
+                # The histogram uses 0.1% FS-wide bins; return the bin midpoint.
+                p95 = (index + 0.5) / 10.0
+                break
+
+        return {
+            "dc_mean_fs": self._dc_sum_fs / blocks,
+            "dc_mean_abs_fs": self._dc_abs_sum_fs / blocks,
+            "dc_p95_abs_fs": p95,
+            "dc_max_abs_fs": self._dc_abs_max_fs,
+            "dc_blocks": float(blocks),
+        }
+
     def snapshot(self) -> tuple[dict[str, float], list[float], int]:
         with self._lock:
             metrics = dict(self._latest)
+            metrics.update(self._dc_summary_locked())
             samples = list(self._history)
         return metrics, samples, self._dropped_blocks
 
@@ -1217,7 +1269,13 @@ class DormMonitorApp:
             f"目前 VAD 人聲比例：{metrics.get('speech_ratio', 0.0) * 100:.1f}%",
             f"最長連續 VAD 人聲：{metrics.get('max_speech_run_ms', 0.0):.0f} ms",
             f"估計背景噪聲基線：{metrics.get('noise_floor_dbfs', -160.0):.1f} dBFS",
-            f"輸入直流偏移：{metrics.get('dc_offset_fs', 0.0):.3f}% FS",
+            "DC 偏移統計（整次監測；按輸入音訊區塊計算）：",
+            f"最新區塊 DC 偏移：{metrics.get('dc_latest_fs', 0.0):.3f}% FS",
+            f"全程平均 DC 偏移（帶符號）：{metrics.get('dc_mean_fs', 0.0):.3f}% FS",
+            f"全程平均絕對 DC 偏移：{metrics.get('dc_mean_abs_fs', 0.0):.3f}% FS",
+            f"全程 P95 絕對 DC 偏移：約 {metrics.get('dc_p95_abs_fs', 0.0):.3f}% FS",
+            f"全程最大絕對 DC 偏移：{metrics.get('dc_max_abs_fs', 0.0):.3f}% FS",
+            f"DC 統計區塊數：{int(metrics.get('dc_blocks', 0.0))}",
             f"削波樣本比例：{metrics.get('clip_ratio', 0.0):.5f}%",
             f"峰值與 RMS 差：{metrics['peak_dbfs'] - metrics['dbfs']:.1f} dB",
             f"程序 CPU：{cpu}",
@@ -1233,7 +1291,7 @@ class DormMonitorApp:
             "",
             "判讀限制：WebRTC VAD Mode 2 加入最短連續人聲判斷，用於降低滑鼠點擊等短促聲響的誤報。",
             "高音量人聲依人聲活動與相對背景電平推測；仍無法可靠確認尖叫，遊戲音效、電視及音樂可能造成誤判。",
-            "DC 偏移已在訊號分析前去除；削波比例用於檢查輸入是否接近數碼滿刻度。",
+            "DC 偏移已在訊號分析前去除；報告中的 P95 使用 0.1% FS 寬度的直方圖分箱近似。削波比例用於檢查輸入是否接近數碼滿刻度。",
             "只保存本次運行中的數值摘要與事件時間，不保存原始音訊、不轉錄語音、不上傳音訊。",
         ]
         self.root.clipboard_clear()
@@ -1294,13 +1352,13 @@ class DormMonitorApp:
             self.state_var.set(state)
             noise_floor = metrics.get("noise_floor_dbfs", -160.0)
             speech_ratio = metrics.get("speech_ratio", 0.0) * 100.0
-            dc_offset = metrics.get("dc_offset_fs", 0.0)
+            dc_p95 = metrics.get("dc_p95_abs_fs", 0.0)
             clip_ratio = metrics.get("clip_ratio", 0.0)
             self.state_detail_var.set(
                 f"本狀態 {state_duration:.1f}s  |  "
                 f"VAD 人聲 {speech_ratio:.0f}%  |  "
                 f"背景 {noise_floor:.1f} dBFS  |  "
-                f"DC {dc_offset:.2f}%FS  |  削波 {clip_ratio:.4f}%"
+                f"DC P95 {dc_p95:.2f}%FS  |  削波 {clip_ratio:.4f}%"
             )
             self.rms_var.set(f"RMS：{metrics['dbfs']:.1f} dBFS")
             self.peak_var.set(f"Peak：{metrics['peak_dbfs']:.1f} dBFS")
