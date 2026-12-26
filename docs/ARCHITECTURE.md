@@ -201,13 +201,11 @@ These dimensions must remain separate. Audio is an environmental signal, not rel
     │      ▼                                      │
     │  Audio input (short in-memory buffer)        │
     │      │                                      │
-    │      ├── RMS / Peak                          │
-    │      ├── WebRTC VAD (preliminary speech estimate)│
-    │      ├── Noise baseline and temporal smoothing │
-    │      └── Automatic acoustic event segmentation │
-    │              │                              │
-    │              └── (optional later) lightweight classifier
-    │              │                              │
+    │      ├── RMS / Peak / DC / clipping diagnostics│
+    │      ├── WebRTC VAD (speech-activity cue)     │
+    │      ├── Noise baseline and temporal smoothing│
+    │      ├── YAMNet 521-class classifier (shadow)│
+    │      └── Automatic events and numeric reports│
     │              ▼                              │
     │        Local state engine                    │
     │              │                              │
@@ -216,7 +214,7 @@ These dimensions must remain separate. Audio is an environmental signal, not rel
     └─────────────────────────────────────────────┘
                  Offline; no audio storage
 
-The current local prototype includes preliminary WebRTC VAD and an automatic event timeline to test speech activity, quiet periods, and other noise. It creates no server or account and makes no external API calls; classification accuracy still needs validation in the actual dormitory environment.
+The local prototype integrates WebRTC VAD, an automatic event timeline, and quantized 521-class YAMNet. YAMNet runs in a separate worker in shadow mode and reports class scores, inference time, and dropped frames; it does not control states or alerts yet. A microphone comparison tool measures DC offset, AC RMS after DC removal, peak, and clipping across available Intel Windows audio interfaces. All audio is processed briefly in local memory. No server, account, or external API is used.
 
 ### B. Optional presence sensor
 
