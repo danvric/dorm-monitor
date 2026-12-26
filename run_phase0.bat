@@ -26,15 +26,21 @@ if not exist ".venv\Scripts\python.exe" (
     )
 )
 
-".venv\Scripts\python.exe" -c "import sounddevice, webrtcvad" >nul 2>&1
+".venv\Scripts\python.exe" -c "import sounddevice, webrtcvad, numpy; from ai_edge_litert.interpreter import Interpreter" >nul 2>&1
 if errorlevel 1 (
-    echo Installing Phase 0 dependencies...
+    echo Installing audio and machine-learning dependencies...
     ".venv\Scripts\python.exe" -m pip install -r requirements.txt
     if errorlevel 1 (
         echo Dependency installation failed. Check your internet connection and try again.
         pause
         exit /b 1
     )
+)
+
+echo Preparing the local YAMNet sound classifier...
+".venv\Scripts\python.exe" tools\setup_yamnet.py
+if errorlevel 1 (
+    echo YAMNet is unavailable. The acoustic monitor will still start.
 )
 
 echo Starting DormMonitor...
