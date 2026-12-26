@@ -16,7 +16,7 @@ Create an **HTTP Cloud Function V2** (Node.js 24.11) named `dm-api`. The supplie
 npm install -g @cloudbase/cli
 tcb login
 cd cloud
-tcb fn deploy dm-api
+tcb fn deploy dm-api --httpFn
 ```
 
 In the CloudBase console, open the `dm-api` function and enable **API Key Settings** for the function so the Node SDK can access PostgreSQL. The API key remains in CloudBase's function environment and must never be added to this repository.
