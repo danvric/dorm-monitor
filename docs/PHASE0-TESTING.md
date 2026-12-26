@@ -32,13 +32,14 @@ cd dorm-monitor
 
 如果 Windows 顯示麥克風隱私權提示，允許桌面應用程式使用麥克風。也可到「設定 → 隱私權與安全性 → 麥克風」檢查桌面應用程式權限。
 
-### 3. 檢查並選擇麥克風
+### 3. 確認自動選擇的麥克風
 
 - 先按「複製麥克風設備診斷」，把剪貼簿內容貼回 ChatGPT，確認內置麥克風設備。
-- 選擇筆記本內置麥克風。你目前應選擇 `[9] 麥克風陣列（Intel Smart Sound Technology）— Windows WASAPI`，取樣率應為 48,000 Hz。
-- 按「開始監測」。程式會自動分析，不需要你在舍友說話或安靜時按任何標記按鈕。
+- 程式會依設備名稱與音訊介面自動選擇 Intel Smart Sound Technology 麥克風陣列的 Windows WASAPI 輸入，並顯示當前設備。設備索引可能隨 Windows 啟動而改變，因此程式按名稱和音訊介面匹配，不固定使用某個數字。
+- 確認顯示的是 Intel 麥克風陣列 — Windows WASAPI，然後按「開始監測」。不需要手動選擇設備，也不需要在舍友說話或安靜時按任何標記按鈕。
 - 「即時聲音狀態」會自動顯示：安靜、一般人聲、高音量人聲（疑似喊叫）、其他噪音或分析不可用。
-- 「自動事件時間線」會記錄每次狀態切換的開始時間、結束時間、持續秒數及訊號峰值。
+- 「自動事件時間線」會記錄每次狀態切換的開始時間、結束時間、持續秒數及訊號峰值。程式使用 WebRTC VAD Mode 2、最短連續人聲判斷及時間平滑，減少滑鼠點擊等短促聲響造成的人聲誤報。
+- 程式會在分析前移除音訊直流偏移，並額外統計直流偏移與削波比例，檢查麥克風輸入品質。
 - 測試結束後按「複製自動事件報告」，把完整結果貼回 ChatGPT。即使先按「停止監測」，本次視窗內的事件記錄仍可複製。
 
 ### 4. 做一次真實環境測試
@@ -106,13 +107,14 @@ The first dependency installation requires internet access. After installation, 
 
 If Windows displays a microphone privacy prompt, allow desktop apps to use the microphone. You can also check **Settings → Privacy & security → Microphone**.
 
-### 3. Inspect and select the microphone
+### 3. Confirm the automatically selected microphone
 
 - First click **Copy Microphone Device Diagnostics** and paste the clipboard contents into ChatGPT to confirm the built-in microphone.
-- Select the laptop's built-in microphone. For the device list previously provided, use `[9] Intel Smart Sound Technology Microphone Array — Windows WASAPI`; its supported rate is 48,000 Hz.
-- Click **Start Monitoring**. The app analyzes continuously; you do not need to press a button when a roommate speaks or when the room becomes quiet.
+- The app automatically selects the Intel Smart Sound Technology microphone array through Windows WASAPI by matching the device name and host API. The numeric device index may change between Windows sessions, so the app does not hard-code an index.
+- Confirm that the displayed device is the Intel microphone array — Windows WASAPI, then click **Start Monitoring**. No manual device selection or event-marking buttons are required.
 - **Live Acoustic State** changes automatically between Quiet, Normal Speech, High-Volume Speech (possible shouting), Other Noise, and Analysis Unavailable.
-- **Automatic Event Timeline** records each state transition with its start time, end time, duration, and peak level.
+- **Automatic Event Timeline** records each state transition with its start time, end time, duration, and peak level. WebRTC VAD Mode 2, minimum sustained-speech checks, and temporal smoothing reduce false speech detections caused by short sounds such as mouse clicks.
+- The app removes audio DC offset before analysis and reports DC offset and clipping ratio to help assess microphone input quality.
 - At the end, click **Copy Automatic Event Report** and paste it into ChatGPT. You can also stop monitoring first; this session's event history remains available in the window.
 
 ### 4. Test in the real environment
@@ -143,7 +145,7 @@ Also tell me two things: when clear speech or shouting actually happened, did th
 ## Important notes
 
 - dBFS is a digital relative level, not calibrated dB SPL.
-- This version uses WebRTC VAD to estimate speech activity and compares speech level with the recent background level to flag high-volume speech. This is a preliminary acoustic estimate and has not yet been validated in your dormitory.
+- This version uses WebRTC VAD Mode 2 to estimate sustained speech activity and compares speech level with the recent background level to flag high-volume speech. It also removes DC offset and tracks clipping. These are preliminary signal-processing measures and have not yet been validated in your dormitory.
 - **High-Volume Speech (possible shouting)** does not mean the app can reliably identify screams. Game audio, television, and music may also be mistaken for speech.
 - The app keeps only event timestamps and numerical summaries locally. It does not record audio, transcribe conversations, identify speakers, or upload audio.
 - A microphone can estimate acoustic conditions; it cannot determine whether the room is occupied.
