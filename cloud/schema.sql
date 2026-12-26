@@ -131,3 +131,9 @@ GRANT EXECUTE ON FUNCTION public.dm_push(TEXT, TEXT, INTEGER, TEXT) TO anon, aut
 
 -- STEP 13
 GRANT EXECUTE ON FUNCTION public.dm_get(TEXT) TO anon, authenticated;
+
+-- STEP 14
+GRANT USAGE ON SCHEMA public TO anon, authenticated;
+
+-- STEP 15
+NOTIFY pgrst, 'reload schema';
