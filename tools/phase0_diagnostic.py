@@ -1913,12 +1913,19 @@ class DormMonitorApp:
             self.draw_waveform(samples)
             self._render_event_log()
 
+            cloud_state, cloud_error = self.cloud_sync.snapshot()
+            cloud_text = f"雲端：{cloud_state}"
+            if cloud_error:
+                cloud_text += f"（{cloud_error[:48]}）"
+
             if self.monitor.callback_warning:
-                self.status_var.set(f"狀態：監測中（提示：{self.monitor.callback_warning}）")
+                self.status_var.set(
+                    f"狀態：監測中（提示：{self.monitor.callback_warning}） | {cloud_text}"
+                )
             elif dropped > 0:
-                self.status_var.set("狀態：監測中（系統曾丟棄音訊區塊）")
+                self.status_var.set(f"狀態：監測中（系統曾丟棄音訊區塊） | {cloud_text}")
             else:
-                self.status_var.set("狀態：自動監測中")
+                self.status_var.set(f"狀態：自動監測中 | {cloud_text}")
         else:
             self._render_event_log()
             sound_status, sound_top, sound_ms, sound_dropped = self.monitor.sound_snapshot()
