@@ -86,13 +86,13 @@ Each timeline row has an **Actual sound** column. Double-click it to enter label
 
 | Phase | Scope | Status |
 |---|---|---|
-| Phase 0 | Automatic Intel WASAPI microphone selection, VAD event timeline, and input-quality diagnostics | Prototype integrated; dormitory accuracy pending validation |
-| Phase 1 | Acoustic threshold calibration and false/missed-event reduction | Pending field-test results |
-| Phase 2 | Lightweight machine-learning sound classification and probability calibration | Planned |
+| Phase 0 | Intel microphone input comparison, VAD, and 521-class YAMNet | Integrated; awaiting on-device validation |
+| Phase 1 | Dormitory sound-class calibration, shouting detection, and false-positive control | In progress |
+| Phase 2 | Optional dorm-specific model adaptation | Depends on YAMNet field-test results |
 | Phase 3 | Optional human-presence sensor (for example, mmWave) | Planned; not required |
 | Phase 4 | Mobile status page and notifications | To be evaluated after campus network rules are checked |
 
-Each phase must pass real-world testing before the next phase begins. A preliminary VAD event timeline is now integrated. Phase 1 will calibrate the noise floor, high-volume thresholds, and false-positive handling using real tests; Phase 2 is considered only if the actual requirements remain unmet. Presence sensing and mobile access are separate modules needed for the eventual use case, not extensions of audio classification. Model training will not run continuously on the laptop; normal monitoring is designed around low-resource inference.
+Each phase must pass real-world testing before the next phase begins. Phase 0 now includes YAMNet shadow classification and microphone-interface diagnostics. Phase 1 will use real dormitory sounds to calibrate shouting detection, fan background, and false positives. Custom model adaptation is considered only if the pretrained model remains insufficient. Presence sensing and mobile access are separate modules. Model training will not run continuously on the laptop; normal monitoring uses low-resource CPU inference.
 
 ## Privacy and Network Principles
 
