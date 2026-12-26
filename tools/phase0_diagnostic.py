@@ -10,6 +10,7 @@ import threading
 import time
 import tkinter as tk
 from collections import deque
+from cloud_sync import CloudSync
 from tkinter import messagebox, ttk
 from typing import Any
 
@@ -1106,6 +1107,7 @@ class DormMonitorApp:
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
         self.monitor = AudioMonitor()
+        self.cloud_sync = CloudSync()
         self.resource_sampler = WindowsResourceSampler()
         self.selected_device_index: int | None = None
         self.selected_device_label = ""
@@ -1890,6 +1892,7 @@ class DormMonitorApp:
         if self.monitor.running:
             metrics, samples, dropped = self.monitor.snapshot()
             state, state_duration, _events, _totals = self.monitor.event_snapshot()
+            self.cloud_sync.update(state, state_duration)
             display_state, display_detail = self._status_display(state, state_duration)
             self.state_var.set(display_state)
             sound_status, _sound_top, sound_ms, sound_dropped = self.monitor.sound_snapshot()
