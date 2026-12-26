@@ -50,8 +50,8 @@ def main() -> None:
     raw = raw.replace("__WRITE_KEY__", write_key).replace("__READ_KEY__", read_key)
     parts = re.split(r"(?m)^-- STEP \d+\s*$", raw)
     statements = [part.strip() for part in parts if part.strip() and not part.lstrip().startswith("--")]
-    if len(statements) != 13:
-        raise SystemExit(f"SQL 步驟數異常：預期 13，實際 {len(statements)}。")
+    if len(statements) != 15:
+        raise SystemExit(f"SQL 步驟數異常：預期 15，實際 {len(statements)}。")
 
     for index, sql in enumerate(statements, start=1):
         run_sql(sql, index, len(statements))
