@@ -6,10 +6,7 @@
       "name": "dm-api",
       "runtime": "Nodejs24.11",
       "timeout": 10,
-      "installDependency": true,
-      "type": "HTTP",
-      "public": true,
-      "gatewayPath": "/dm"
+      "installDependency": true
     }
   ]
 }
