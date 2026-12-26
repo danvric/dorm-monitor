@@ -24,17 +24,19 @@ The goal is **room-level environmental status**, not listening to conversations,
 
 ## Project Status
 
-**Current version: Phase 0 — microphone diagnostic prototype. Initial application runtime testing is complete; acoustic discrimination has not yet been validated.**
+**Current version: Phase 0 — automatic audio-event monitoring prototype. Preliminary WebRTC VAD and event timeline are integrated; accuracy in the real dormitory environment remains to be validated.**
 
 The current prototype provides:
 
 - Windows audio-input device listing and selection.
 - Live RMS, peak, and relative dBFS readings.
-- A short waveform and FFT spectrum display.
-- CPU and RAM readings for the DormMonitor process.
-- Real-time processing of short in-memory audio blocks without creating audio files.
+- Preliminary speech-activity estimation using WebRTC VAD.
+- Automatic event segmentation for quiet, normal speech, high-volume speech (possible shouting), and other noise.
+- Event start/end times, durations, and cumulative time per state.
+- A short waveform and CPU/RAM readings for the DormMonitor process.
+- Brief in-memory audio processing; only numerical summaries and event timestamps are retained in memory, with no audio files created.
 
-VAD, machine-learning sound classification, occupancy sensing, cloud sync, and phone notifications have not been implemented.
+A reliable scream-classification model, occupancy sensing, cloud sync, and phone notifications have not been implemented.
 
 ## Quick Start
 
@@ -67,9 +69,9 @@ git pull origin main
 
 ### Phase 0 Test
 
-Start with a quiet-room baseline, then speak normally near the laptop and at the expected distance. Finally, inspect continuous background sounds such as the laptop fan. Each test can take about 20–30 seconds. There is no need to shout or record roommates.
+Select the built-in microphone, then let the app run continuously for 10–15 minutes during normal dorm use. It displays the acoustic state and records event transitions automatically; you do not need to press buttons when someone speaks, shouts, or the room becomes quiet. Inform housemates and obtain consent before testing in shared space.
 
-The window displays the application's CPU and RAM use. Run it for about five minutes in a quiet environment and check whether the laptop fan becomes noticeably louder.
+At the end, click **Copy Automatic Event Report** to get event timestamps, time spent in each state, and resource usage. The app does not record audio, transcribe speech, identify speakers, or upload audio.
 
 **Full instructions and the report template:** [Phase 0 Testing Guide](docs/PHASE0-TESTING.md)
 
@@ -83,7 +85,7 @@ The window displays the application's CPU and RAM use. Run it for about five min
 | Phase 3 | Optional human-presence sensor (for example, mmWave) | Planned; not required |
 | Phase 4 | Mobile status page and notifications | To be evaluated after campus network rules are checked |
 
-Each phase must pass real-world testing before the next phase begins. Phase 1 first tests whether conventional signal processing and VAD are sufficient; Phase 2 is considered only if the actual requirements remain unmet. Presence sensing and mobile access are separate modules needed for the eventual use case, not extensions of audio classification. Model training will not run continuously on the laptop; normal monitoring is designed around low-resource inference.
+Each phase must pass real-world testing before the next phase begins. A preliminary VAD event timeline is now integrated. Phase 1 will calibrate the noise floor, high-volume thresholds, and false-positive handling using real tests; Phase 2 is considered only if the actual requirements remain unmet. Presence sensing and mobile access are separate modules needed for the eventual use case, not extensions of audio classification. Model training will not run continuously on the laptop; normal monitoring is designed around low-resource inference.
 
 ## Privacy and Network Principles
 
@@ -104,7 +106,7 @@ Each phase must pass real-world testing before the next phase begins. Phase 1 fi
 
 ## Technology
 
-Phase 0 uses the Python standard library (including Tkinter, audio signal processing, and a small FFT implementation) plus sounddevice. It currently has no dependency on NumPy, SciPy, a machine-learning framework, a database, or a cloud service.
+Phase 0 uses the Python standard library, sounddevice, and WebRTC VAD (webrtcvad-wheels). It has no dependency on NumPy, SciPy, a machine-learning framework, a database, or a cloud service.
 
 ## Project Name
 
