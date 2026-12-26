@@ -26,8 +26,16 @@ class Yamnet:
             )
 
         self.labels = self._load_labels(LABELS)
+        self._model_data = MODEL.read_bytes()
+        if len(self._model_data) < 1_000_000 or self._model_data[4:8] != b"TFL3":
+            raise RuntimeError(
+                "YAMNet 模型檔案無效或不完整。請刪除 .models/yamnet.tflite 後重新執行 run_phase0.bat。"
+            )
+
+        # Loading from bytes avoids Windows mmap/path issues, including
+        # project folders whose names contain non-ASCII characters.
         self.interpreter: Any = Interpreter(
-            model_path=str(MODEL),
+            model_content=self._model_data,
             num_threads=max(1, int(threads)),
         )
 
