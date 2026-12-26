@@ -59,7 +59,7 @@
 
 **驗收標準：** 只輸出 occupied、no_presence_detected、unknown；不識別個人、不記錄舍友出入歷史；未檢測到人不等於確定空房。
 
-## Phase 4 — 手機遠端狀態與通知（程式已建立，待部署）
+## Phase 4 — 手機遠端狀態與通知（PostgreSQL RPC 程式已建立，待部署）
 
 已選用上海 CloudBase 環境作為 HTTPS 中繼。筆記本主動上傳狀態，手機獨立讀取最新狀態；兩端都不需要直接連入對方。
 
