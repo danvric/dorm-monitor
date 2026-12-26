@@ -253,8 +253,9 @@ class AudioMonitor:
         rate = self.sample_rate
         if rate not in (16000, 32000, 48000):
             return
-        step = rate // 16000
-        samples = array.array("f", (int(value) / 32768.0 for value in centered[::step]))
+        # Queue the original-rate samples. The YAMNet worker performs one
+        # anti-aliased conversion to 16 kHz before framing model windows.
+        samples = array.array("f", (int(value) / 32768.0 for value in centered))
         try:
             self._sound_queue.put_nowait((samples.tobytes(), now, rate))
         except queue.Full:
