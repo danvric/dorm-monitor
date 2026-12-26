@@ -31,7 +31,7 @@ The current prototype provides:
 - Automatic selection of the built-in Intel Smart Sound Technology microphone array through WASAPI.
 - Live RMS, peak, and relative dBFS readings.
 - Preliminary sustained-speech estimation using WebRTC VAD Mode 2 and a minimum continuous-speech duration.
-- DC-offset removal before analysis and input clipping-ratio measurement.
+- DC-offset removal before analysis; reports the latest block and full-session mean, P95, maximum absolute offset, and input clipping ratio.
 - Automatic event segmentation for quiet, normal speech, high-volume speech (possible shouting), and other noise.
 - Event start/end times, durations, and cumulative time per state.
 - A short waveform and CPU/RAM readings for the DormMonitor process.
