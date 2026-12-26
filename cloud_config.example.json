@@ -2,5 +2,6 @@
   "push_url": "https://dorm-monitor-d5g5uw9v9e01a4c4e.api.tcloudbasegateway.com/v1/rdb/rest/rpc/dm_push",
   "api_key": "YOUR_PUBLISHABLE_KEY",
   "write_key": "GENERATED_BY_tools/setup_cloud.py",
-  "read_key": "GENERATED_BY_tools/setup_cloud.py"
+  "read_key": "GENERATED_BY_tools/setup_cloud.py",
+  "get_url": "https://dorm-monitor-d5g5uw9v9e01a4c4e.api.tcloudbasegateway.com/v1/rdb/rest/rpc/dm_get"
 }
