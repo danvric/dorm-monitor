@@ -26,7 +26,7 @@ except ImportError:
     webrtcvad = None
 
 
-APP_TITLE = "DormMonitor｜自動聲音事件監測"
+APP_TITLE = "DormMonitor｜宿舍環境監測"
 BLOCK_SIZE = 2048
 HISTORY_SIZE = 2048
 QUEUE_SIZE = 4
@@ -1145,7 +1145,7 @@ class DormMonitorApp:
         heading = ttk.Frame(outer)
         heading.pack(fill="x")
         ttk.Label(heading, text="DormMonitor", style="Title.TLabel").pack(side="left")
-        ttk.Label(heading, text="Phase 0｜自動聲音事件監測", font=("Segoe UI", 11)).pack(
+        ttk.Label(heading, text="安靜狀態與回宿舍提示", font=("Segoe UI", 11)).pack(
             side="right", pady=(6, 0)
         )
 
@@ -1198,11 +1198,11 @@ class DormMonitorApp:
             side="left", padx=(16, 0)
         )
 
-        state_box = ttk.LabelFrame(outer, text="即時聲音狀態", padding=10)
+        state_box = ttk.LabelFrame(outer, text="宿舍環境狀態", padding=10)
         state_box.pack(fill="x", pady=(4, 8))
         self.state_var = tk.StringVar(value="等待開始")
         self.state_detail_var = tk.StringVar(value="開始後自動分析，不需要手動標記說話或安靜。")
-        self.sound_var = tk.StringVar(value="YAMNet：等待開始")
+        self.sound_var = tk.StringVar(value="輔助分析：等待開始")
         ttk.Label(state_box, textvariable=self.state_var, font=("Segoe UI", 19, "bold")).pack(anchor="w")
         ttk.Label(state_box, textvariable=self.state_detail_var, foreground="#536273").pack(
             anchor="w", pady=(3, 0)
@@ -1227,7 +1227,7 @@ class DormMonitorApp:
 
         events_box = ttk.LabelFrame(
             outer,
-            text="自動事件時間線（最近 30 段；雙擊最後一欄即可標註實際情況）",
+            text="聲音變化記錄（診斷用；日常使用無需操作）",
             padding=8,
         )
         events_box.pack(fill="both", expand=True, pady=(0, 8))
@@ -1240,7 +1240,7 @@ class DormMonitorApp:
         ).pack(side="left")
         ttk.Label(
             event_tools,
-            text="聽到聲音但時間線沒有新增事件時，按此按鈕補登。",
+            text="僅供排查漏記：可手動補標事件；日常使用無需操作。",
             foreground="#536273",
         ).pack(side="left", padx=(8, 0))
         event_frame = ttk.Frame(events_box)
@@ -1275,7 +1275,7 @@ class DormMonitorApp:
         self.event_tree.bind("<Double-1>", self._edit_event_note)
         ttk.Label(
             events_box,
-            text="例：室友喊叫、普通說話、滑鼠重擊、敲桌、鍵盤、遊戲音效、音樂、風扇、無法判斷。標註只保留在本次監測中，複製報告時一併輸出。",
+            text="需要排查誤判時，可雙擊事件填寫實際情況；日常使用無需標註。",
             foreground="#536273",
         ).pack(anchor="w", pady=(5, 0))
 
@@ -1919,7 +1919,7 @@ class DormMonitorApp:
         else:
             self._render_event_log()
             sound_status, sound_top, sound_ms, sound_dropped = self.monitor.sound_snapshot()
-            self.sound_var.set(f"YAMNet：{sound_status}")
+            self.sound_var.set(f"輔助分析：{sound_status}")
 
         if (now - self._last_resource_update) >= 2.0:
             cpu, memory = self.resource_sampler.sample()
