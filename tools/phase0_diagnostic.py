@@ -4,6 +4,7 @@ import array
 import math
 import os
 import queue
+import subprocess
 import sys
 import threading
 import time
@@ -977,12 +978,17 @@ class DormMonitorApp:
         device_diagnostic_row.pack(fill="x", pady=(0, 8))
         ttk.Button(
             device_diagnostic_row,
-            text="複製麥克風設備診斷",
+            text="複製麥克風設備清單",
             command=self.copy_device_diagnostics,
         ).pack(side="left")
+        ttk.Button(
+            device_diagnostic_row,
+            text="比較麥克風輸入",
+            command=self.open_mic_check,
+        ).pack(side="left", padx=(8, 0))
         ttk.Label(
             device_diagnostic_row,
-            text="列出所有輸入設備及可用取樣率；不會啟動麥克風或錄音。",
+            text="比較 Intel WASAPI / MME / DirectSound 等介面的 DC、底噪與削波；不保存音訊。",
             foreground="#536273",
         ).pack(side="left", padx=(10, 0))
 
@@ -1211,6 +1217,29 @@ class DormMonitorApp:
         self.device_var.set(self.selected_device_label)
         self.start_button.configure(state="normal")
         self.status_var.set("狀態：麥克風已自動選擇")
+
+    def open_mic_check(self) -> None:
+        if self.monitor.running:
+            messagebox.showwarning(
+                "請先停止監測",
+                "比較音訊介面前，請先按「停止監測」，避免兩個程序同時打開麥克風。",
+                parent=self.root,
+            )
+            return
+
+        path = os.path.join(os.path.dirname(__file__), "mic_check.py")
+        try:
+            subprocess.Popen(
+                [sys.executable, path],
+                cwd=os.path.dirname(os.path.dirname(__file__)),
+            )
+            self.status_var.set("已開啟麥克風輸入比較工具")
+        except Exception as exc:
+            messagebox.showerror(
+                "無法開啟比較工具",
+                f"啟動麥克風比較工具失敗：\n\n{exc}",
+                parent=self.root,
+            )
 
     def copy_device_diagnostics(self) -> None:
         """Copy a safe, non-capturing inventory of all input devices."""
