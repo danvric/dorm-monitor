@@ -10,7 +10,7 @@ Run `schema.sql` once in the CloudBase PostgreSQL SQL console. It creates one ro
 
 ## Deploy
 
-Use Node.js 24 and the current CloudBase CLI:
+Create an **HTTP Cloud Function V2** (Node.js 24.11) named `dm-api`. The supplied `cloudbaserc.json` is configured for this environment. Use the current CloudBase CLI:
 
 ```powershell
 npm install -g @cloudbase/cli
@@ -21,12 +21,22 @@ tcb fn deploy dm-api --httpFn
 
 In the CloudBase console, open the `dm-api` function and enable **API Key Settings** for the function so the Node SDK can access PostgreSQL. The API key remains in CloudBase's function environment and must never be added to this repository.
 
-Set these two function environment variables in the CloudBase console:
+In the function's configuration, enable **API Key Settings** and select an environment API key. This key is injected by CloudBase for the function's database access; never put it in source code.
+
+Set these two additional function environment variables in the CloudBase console:
 
 - `DM_WRITE_KEY`: a long random secret used only by the dorm laptop.
 - `DM_READ_KEY`: a different long random secret entered on the phone.
 
-Use at least 32 random characters for each. Never commit either value.
+Use at least 32 random characters for each. Generate each key separately in PowerShell with:
+
+\`\`\`powershell
+$b = New-Object byte[] 32
+[Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b)
+[Convert]::ToBase64String($b)
+\`\`\`
+
+Never commit either value. Put the write key only in the laptop's local `cloud_config.json`; enter the read key into the phone page when prompted.
 
 ## HTTP Gateway
 
