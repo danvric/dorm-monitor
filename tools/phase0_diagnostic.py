@@ -268,13 +268,12 @@ class AudioMonitor:
             if impulse_frames else -160.0
         )
 
-        # A short, high-crest VAD burst is more likely to be a tap/click than speech.
-        # Sustained speech (>= 240 ms) bypasses this transient filter.
+        # High crest in most VAD-positive frames suggests an impact/click,
+        # even when the room makes the transient ring for several frames.
         impulse_like = (
             speech_count >= 4
-            and max_speech_run < 12
-            and median_speech_crest >= 16.0
-            and impulse_ratio >= 0.50
+            and median_speech_crest >= 18.0
+            and impulse_ratio >= 0.60
         )
         impulse_loud = (
             impulse_like
@@ -284,19 +283,19 @@ class AudioMonitor:
             )
         )
 
-        # Tighten speech gates: a single knock should not pass on 80-140 ms of VAD.
+        # Require sustained speech activity; a tap or desk knock should not pass as speech.
         voice_active = (
             not impulse_like
-            and speech_count >= 9
-            and speech_ratio >= 0.36
-            and max_speech_run >= 8
+            and speech_count >= 10
+            and speech_ratio >= 0.40
+            and max_speech_run >= 10
         )
         shout_delta_gate = 5.0 if self._current_state == "高音量人聲（疑似喊叫）" else 8.0
         shout_active = (
             not impulse_like
-            and speech_count >= 14
-            and speech_ratio >= 0.56
-            and max_speech_run >= 12
+            and speech_count >= 17
+            and speech_ratio >= 0.68
+            and max_speech_run >= 18
             and voice_delta >= shout_delta_gate
         )
 
