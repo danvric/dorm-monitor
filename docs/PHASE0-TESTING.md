@@ -27,7 +27,8 @@ cd dorm-monitor
 1. 使用已安裝的 Python 3.14 建立項目專用的 `.venv` 虛擬環境。
 2. 透過 pip 安裝 `sounddevice`、`webrtcvad-wheels`、NumPy 和 LiteRT。
 3. 下載 Google 官方量化 YAMNet 模型及 AudioSet 521 類標籤，存放在本機 `.models/` 資料夾；此資料夾已加入 Git 忽略清單。
-4. 啟動自動聲音事件監測窗口。
+4. 使用 LiteRT 從模型位元組載入，執行一次靜音輸入推理，驗證模型格式與 521 維輸出。
+5. 啟動自動聲音事件監測窗口。若 TFHub 模型下載或驗證失敗，會再嘗試 Kaggle 官方模型端點。
 
 首次安裝依賴和下載模型需要互聯網連線；完成後，DormMonitor 的監測與分類均在本機執行，不發出網絡請求。若模型下載失敗，原有 VAD 監測仍可啟動。不要把 `.venv` 或 `.models` 提交到 Git。
 
@@ -107,7 +108,8 @@ On first launch, the batch file will:
 1. Create a project-local `.venv` using the installed Python 3.14.
 2. Install `sounddevice`, `webrtcvad-wheels`, NumPy, and LiteRT with pip.
 3. Download the official quantized Google YAMNet model and the AudioSet 521-class label map into the local `.models/` folder. This folder is ignored by Git.
-4. Launch the automatic audio-event monitoring window.
+4. Load the model from bytes through LiteRT and run a silent-input inference smoke test to validate the model and its 521-score output.
+5. Launch the automatic audio-event monitoring window. If the TFHub download or validation fails, setup tries the official Kaggle model endpoint.
 
 The first dependency installation and model download require internet access. After setup, monitoring and classification run locally without network requests. If model download fails, the original VAD monitor can still start. Do not commit `.venv` or `.models`.
 
