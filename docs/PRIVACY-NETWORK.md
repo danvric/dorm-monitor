@@ -25,8 +25,8 @@ DormMonitor 的目的是幫助使用者了解宿舍環境是否適合工作，�
 
 1. 音訊由筆記本內置麥克風輸入。
 2. 只在本機記憶體中短暫處理。
-3. 計算 RMS、peak、VAD 結果及聲音事件時間摘要。
-4. 原始音訊立即丟棄，不寫入檔案、不放入日誌；事件時間和數值摘要只保留在本次程序的記憶體中。
+3. 計算 RMS、peak、VAD 結果及 YAMNet 521 類聲音分類分數。
+4. 原始音訊窗口只在記憶體中短暫保留，供 VAD 與本機 YAMNet 推理使用；推理後不寫入檔案、不放入日誌。事件時間、分類分數和數值摘要只保留在本次程序的記憶體中。
 5. 使用者主動複製報告時，才將數值摘要與事件時間放入剪貼簿；程序關閉後不保留本機歷史檔案。
 6. 若未來啟用雲端，只傳送必要的分類狀態與時間戳。
 
@@ -37,8 +37,8 @@ DormMonitor 的目的是幫助使用者了解宿舍環境是否適合工作，�
 - RMS／peak 反映數碼訊號大小，不等於校準後的真實聲壓。
 - 自動增益控制、降噪、麥克風位置及驅動設定會影響讀值。
 - VAD 判斷的是語音活動可能性，不是說話者身份，也不是內容識別。
-- 電視、影片、隔壁房間聲音等可能被判斷為 speech_likely。
-- 電流聲、風扇聲或敲擊聲也可能造成分類錯誤。
+- 電視、影片、隔壁房間聲音等可能被 VAD 判斷為 speech_likely。
+- YAMNet 的 AudioSet 類別分數尚未針對宿舍環境校準；遊戲音效、唱歌、鍵盤和風扇也可能被分錯類。
 
 因此系統必須顯示不確定性，不能給使用者虛假的「有人／沒人」保證。
 
@@ -135,8 +135,8 @@ Default workflow:
 
 1. Audio comes from the laptop's built-in microphone.
 2. It is processed briefly in local memory only.
-3. RMS, peak, VAD output, and acoustic-event timestamps are calculated.
-4. Raw audio is immediately discarded and is not written to files or logs; event timestamps and numerical summaries remain only in the current process memory.
+3. RMS, peak, VAD output, and YAMNet 521-class sound-event scores are calculated.
+4. Short raw-audio windows remain only briefly in memory for VAD and local YAMNet inference. They are not written to files or logs; event timestamps, class scores, and numeric summaries remain only in the current process memory.
 5. The user must explicitly copy a report before numerical summaries and event timestamps are placed on the clipboard. No local history file remains after the process closes.
 6. If cloud sync is enabled in the future, only necessary state classifications and timestamps are sent.
 
@@ -147,8 +147,8 @@ Default testing does not record audio. Any exceptional test that requires sample
 - RMS/peak measure digital signal level, not calibrated sound pressure.
 - Automatic gain control, noise suppression, microphone placement, and driver settings affect readings.
 - VAD estimates speech activity; it does not identify speakers or interpret content.
-- TV, videos, and sounds from another room may be classified as speech_likely.
-- Electrical hum, fan noise, and impacts may also cause classification errors.
+- TV, videos, and sounds from another room may be classified as speech_likely by VAD.
+- YAMNet AudioSet class scores are not yet calibrated for the dormitory; game audio, singing, keyboard sounds, and fan noise may also be misclassified.
 
 The application must expose uncertainty and must not give a false guarantee that someone is or is not in the room.
 
