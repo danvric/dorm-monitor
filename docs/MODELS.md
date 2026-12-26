@@ -41,7 +41,7 @@ YAMNet 只分類音訊事件，不識別說話者、不判斷聲音屬於哪一�
 | 模型檔案 | 約 4.13 MB |
 | 推理執行 | 本機 CPU，獨立工作執行緒，2 個 LiteRT 執行緒 |
 
-程式以短時記憶體緩衝將麥克風輸入轉成 16 kHz 單聲道波形，交給模型推理。推理分數、耗時及丟棄模型幀數會進入本次測試報告。
+程式以短時記憶體緩衝將麥克風輸入轉成 16 kHz 單聲道波形，交給模型推理。Windows 端透過 LiteRT 的 `model_content` 介面從檔案位元組載入模型，避免專案路徑包含非 ASCII 字元時的檔案映射問題。首次啟動還會先完成模型載入及零值音訊推理測試，再啟動監測；TFHub 下載端點失敗時會嘗試 Google 官方 Kaggle 模型下載端點。推理分數、耗時及丟棄模型幀數會進入本次測試報告。
 
 ### 分數如何解讀
 
@@ -91,7 +91,7 @@ The model card lists Apache 2.0. Preserve upstream license and attribution infor
 | Model file | About 4.13 MB |
 | Runtime | Local CPU, separate worker, 2 LiteRT threads |
 
-DormMonitor uses a short in-memory audio buffer to prepare 16 kHz mono input. Class scores, inference time, and dropped model frames are included in the current test report.
+DormMonitor uses a short in-memory audio buffer to prepare 16 kHz mono input. On Windows, the model is loaded from file bytes through LiteRT's `model_content` interface instead of memory-mapping the project path; this avoids path-opening failures when the project folder contains non-ASCII characters. First-run setup also loads the model and runs a zero-audio inference smoke test before the monitor starts. If the TFHub download endpoint fails, setup tries the official Kaggle model download endpoint. Class scores, inference time, and dropped model frames are included in the current test report.
 
 ### Score interpretation
 
