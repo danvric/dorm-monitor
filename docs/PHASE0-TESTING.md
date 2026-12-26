@@ -39,13 +39,15 @@ cd dorm-monitor
 - 確認顯示的是 Intel 麥克風陣列 — Windows WASAPI，然後按「開始監測」。不需要手動選擇設備，也不需要在舍友說話或安靜時按任何標記按鈕。
 - 「即時聲音狀態」會自動顯示：安靜、一般人聲、高音量人聲（疑似喊叫）、其他噪音或分析不可用。
 - 「自動事件時間線」會記錄每次狀態切換的開始時間、結束時間、持續秒數及訊號峰值。程式使用 WebRTC VAD Mode 2，提高連續人聲比例與時長門檻，並以峰值/RMS 差辨識短促敲擊型瞬態；高音量人聲需要更嚴格的連續性條件及較長的穩定確認時間。這些是初步啟發式規則，仍需真實宿舍環境驗證。
+- 時間線每一列右側都有「實際情況」欄。雙擊最後一欄輸入「室友喊叫」「普通說話」「滑鼠重擊」「敲桌」「鍵盤」「遊戲音效」「音樂」「風扇」或「不確定」；按 Enter 保存，按 Esc 取消，點到其他位置也會保存。
+- 可以在事件發生時即時標註，也可以稍後補填。複製測試報告時，標註會附在對應事件後面。標註只保留在本次執行記憶體中，關閉程序後清除。
 - 程式會在分析前移除音訊直流偏移。測試報告會分開列出最新區塊偏移、全程平均偏移、平均絕對偏移、P95 絕對偏移及最大絕對偏移；P95 以 0.1% FS 分箱近似。
 - 測試結束後按「複製自動事件報告」，把完整結果貼回 ChatGPT。報告會分開顯示最近 500ms 窗口的連續人聲、當前連續人聲、整次監測最長連續人聲，以及各事件期間的最長連續人聲。事件 Peak 表示該段事件期間出現過的最大瞬間峰值，並會列出削波樣本數。即使先按「停止監測」，本次視窗內的事件記錄仍可複製。
 
 ### 4. 做一次真實環境測試
 
 - 在宿舍正常使用時，讓程式連續運行 10–15 分鐘。你無須守在電腦旁，也無須預測舍友什麼時候說話。
-- 測試期間可以觀察即時狀態，但不要手動標記每次說話或尖叫；程式會自動記錄時間線。
+- 測試期間觀察事件時間線。對於已出現的事件，雙擊該列最後一欄填寫實際聲音；若聽到一個聲音但時間線沒有新增事件，可以使用「標記此刻」建立人工標記，再填寫實際情況。
 - 在共享宿舍測試前，先告知同住者並取得同意。測試無須刻意誘發大喊或尖叫。
 - 遊戲音效、影片、音樂可能被 VAD 誤判成人聲。這次測試的重點是檢查漏報、誤報及事件時間是否貼近實際情況。
 - 不需要錄音，也不要將舍友聲音檔案傳給我。
@@ -114,13 +116,15 @@ If Windows displays a microphone privacy prompt, allow desktop apps to use the m
 - Confirm that the displayed device is the Intel microphone array — Windows WASAPI, then click **Start Monitoring**. No manual device selection or event-marking buttons are required.
 - **Live Acoustic State** changes automatically between Quiet, Normal Speech, High-Volume Speech (possible shouting), Other Noise, and Analysis Unavailable.
 - **Automatic Event Timeline** records each state transition with its start time, end time, duration, and peak level. WebRTC VAD Mode 2 is combined with stricter speech-continuity gates, peak/RMS-based transient rejection, and longer state confirmation to reduce false detections from short sounds such as mouse clicks. These are preliminary heuristics and still require validation in the real dormitory.
+- Every event row has an **Actual sound** column. Double-click the last column to enter a label such as roommate shouting, normal speech, mouse click, desk knock, keyboard, game audio, music, fan, or unsure. Press Enter to save, Esc to cancel, or click elsewhere to save.
+- You can annotate events live or fill them in later during the same run. Annotations are attached to the corresponding event in the copied report and remain in memory only until the app closes.
 - The app removes audio DC offset before analysis. The report separates the latest-block value from full-session signed mean, mean absolute value, P95 absolute value, and maximum absolute value; P95 is approximated using 0.1% FS histogram bins.
 - At the end, click **Copy Automatic Event Report** and paste it into ChatGPT. The report separates the latest 500 ms window, current, full-session maximum, and per-event maximum continuous VAD speech durations. Event Peak means the maximum instantaneous peak observed during that event; the report also lists the clipping sample count. You can stop monitoring first; this session's event history remains available in the window.
 
 ### 4. Test in the real environment
 
 - Run the app continuously for 10–15 minutes during normal dorm use. You do not need to stay beside the laptop or anticipate when someone will speak.
-- You may watch the live state, but do not manually mark each speech or shouting event; the program records the timeline automatically.
+- Watch the event timeline while monitoring. Double-click the last column of a detected event to enter what actually happened. If you hear a sound but no new event appears, click **Mark Now** to create a manual marker, then annotate that row.
 - Inform housemates and obtain their consent before testing in the shared dormitory. Do not provoke shouting or screams for the test.
 - Game effects, videos, and music may be mistaken for speech by VAD. The purpose of this test is to measure missed events, false positives, and whether event timestamps match what actually happened.
 - No recording is needed. Do not send roommate audio files.
