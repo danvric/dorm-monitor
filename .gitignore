@@ -12,3 +12,5 @@ Thumbs.db
 *.raw
 *.pcm
 .models/
+
+cloud_config.json
