@@ -282,7 +282,11 @@ class AudioMonitor:
                         )
                     break
 
-    def _sound_loop(self) -> None:
+    def _sound_loop(
+        self,
+        audio_queue: queue.Queue[tuple[bytes, float, int]],
+        stop_event: threading.Event,
+    ) -> None:
         try:
             from yamnet_model import HOP, WIN, Yamnet
             import numpy as np
@@ -296,9 +300,9 @@ class AudioMonitor:
             last_frame_time = 0.0
             kernel_cache: dict[int, Any] = {}
 
-            while not self._sound_stop.is_set() or not self._sound_queue.empty():
+            while not stop_event.is_set() or not audio_queue.empty():
                 try:
-                    payload, frame_time, rate = self._sound_queue.get(timeout=0.1)
+                    payload, frame_time, rate = audio_queue.get(timeout=0.1)
                 except queue.Empty:
                     continue
 
@@ -625,7 +629,7 @@ class AudioMonitor:
         self._current_event = None
         self._analysis_counter = 0
         self._sound_queue = queue.Queue(maxsize=100)
-        self._sound_stop.clear()
+        self._sound_stop = threading.Event()
         self._sound_status = "正在載入模型"
         self._sound_top = []
         self._sound_ms = 0.0
@@ -664,6 +668,7 @@ class AudioMonitor:
 
         self._sound_thread = threading.Thread(
             target=self._sound_loop,
+            args=(self._sound_queue, self._sound_stop),
             name="DormMonitorYAMNet",
             daemon=True,
         )
