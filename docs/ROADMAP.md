@@ -6,36 +6,29 @@
 
 本路線採逐階段驗收。前一階段通過測試後，才開始下一階段。
 
-## Phase 0 — 本機聲音監測與模型整合（目前階段）
+## Phase 0 — 本機聲音檢測基礎（已完成；現場準確度待驗證）
 
 **預算目標：0 元。**
 
 - [x] 建立 Windows 本機監測原型。
 - [x] 自動選擇 Intel WASAPI 麥克風陣列。
-- [x] 顯示 RMS、Peak、dBFS、波形、DC 偏移及削波。
-- [x] 顯示程序 CPU 與 RAM。
-- [x] 使用短時記憶體緩衝，不建立錄音檔案。
-- [x] 整合 WebRTC VAD 與連續人聲時長追蹤。
-- [x] 自動建立聲音事件時間線，支援逐事件標註和「標記此刻」。
-- [x] 整合量化 YAMNet 521 類聲音分類器，與 VAD 並行旁路觀察。
-- [x] 加入 Intel 麥克風 Windows 音訊介面比較工具。
-- [ ] 在實際 Windows 筆記本上確認 LiteRT / YAMNet 成功載入及模型推理。
-- [ ] 比較 WASAPI、MME、DirectSound 等輸入路徑，確認 DC 偏移及輸入增益差異。
-- [ ] 在實際宿舍環境測試喊叫、普通說話、唱歌、鍵盤、風扇及遊戲音效的 YAMNet 分數。
-- [ ] 記錄 YAMNet CPU 推理耗時、RAM、丟幀及整機風扇變化。
+- [x] 使用 WebRTC VAD 檢測人聲活動，並區分一般音量與持續高音量人聲。
+- [x] 整合 YAMNet 作為本機輔助分析。
+- [x] 確認筆記本可成功載入模型並完成推理；最新報告推理約 3.5 ms、丟幀 0。
+- [x] 比較可用麥克風輸入介面，保留 Intel WASAPI 作為預設。
+- [x] 加入連續安靜 5 分鐘後的「可以回宿舍」提示。
+- [ ] 等室友回宿舍後，確認實際喊叫是否能穩定觸發吵鬧狀態，以及安靜時是否有誤報。
 
-**驗收標準：** 本機連續運行穩定；原始音訊不錄製、不保存、不上傳；YAMNet 分類、麥克風輸入品質及 CPU / RAM 負載均完成實機驗證。
+**驗收標準：** 本機聲音管線能穩定運作；只保留數值和事件時間，不錄音、不上傳音訊；安靜計時能在聲音狀態改變時重置。實際喊叫辨識準確度待真實宿舍環境驗證。
 
-## Phase 1 — YAMNet 宿舍校準與聲學穩定性
+## Phase 1 — 真實宿舍使用驗證（等待室友回來）
 
-- [ ] 比較 Intel WASAPI、MME、DirectSound 等輸入路徑，選擇 DC 偏移較低、去 DC RMS 穩定且無削波的介面。
-- [ ] 驗證旁邊舍友的大聲喊叫是否對應 YAMNet 的 Shout、Yell 或 Screaming 分數。
-- [ ] 檢查普通說話、唱歌、鍵盤、滑鼠、敲桌、遊戲音效、風扇是否造成喊叫誤判。
-- [ ] 測量模型在 i5-6300HQ 上的 CPU 耗時、RAM 和連續運行穩定性。
-- [ ] 根據實測分數結合 VAD、人聲持續時間與相對聲音強度，設計警報條件。
-- [ ] 加入低信心 unknown、時間平滑、遲滯及警報冷卻。
+- [ ] 正常使用情況下，確認安靜、一般人聲和吵鬧三種狀態符合實際感受。
+- [ ] 確認短暫停頓不會過早顯示「可以回宿舍」。
+- [ ] 確認環境持續安靜 5 分鐘後顯示「可以回宿舍」。
+- [ ] 只根據實際誤報或漏報調整必要門檻。
 
-**驗收標準：** 在實際宿舍背景中區分旁邊舍友的大聲喊叫與普通說話、鍵盤、風扇及遊戲聲；有可量化的誤報和漏報紀錄；CPU 與 RAM 可長時間接受；模型分數在完成獨立評估前持續標記為未校準。
+**驗收標準：** 大聲喊叫能被及時提示；短暫安靜不會觸發回宿舍提示；長時間安靜時能可靠顯示提示；監測可長時間低負載運作。
 
 ## Phase 2 — 可選的宿舍專用模型調整
 
@@ -93,36 +86,29 @@
 
 This roadmap uses staged acceptance. A phase must pass its tests before the next phase begins.
 
-## Phase 0 — Local acoustic monitoring and model integration (current phase)
+## Phase 0 — Local sound detection foundation (complete; field accuracy pending)
 
 **Budget target: zero.**
 
-- [x] Create a local Windows monitoring prototype.
+- [x] Create a local Windows monitor.
 - [x] Automatically select the Intel WASAPI microphone array.
-- [x] Display RMS, peak, dBFS, waveform, DC offset, and clipping.
-- [x] Display process CPU and RAM.
-- [x] Use short in-memory buffers without creating audio recordings.
-- [x] Integrate WebRTC VAD and continuous speech-run tracking.
-- [x] Add an automatic event timeline, per-event annotations, and a Mark Now function.
-- [x] Integrate quantized 521-class YAMNet inference alongside VAD in shadow mode.
-- [x] Add a comparison tool for Windows audio interfaces exposed by the Intel microphone.
-- [ ] Verify LiteRT / YAMNet model loading and inference on the actual Windows laptop.
-- [ ] Compare WASAPI, MME, DirectSound, and other available input paths for DC offset and input-level differences.
-- [ ] Test YAMNet scores for shouting, normal speech, singing, keyboard, fan, and game audio in the real dormitory.
-- [ ] Record YAMNet CPU time, RAM, dropped frames, and whole-laptop fan behavior.
+- [x] Use WebRTC VAD to detect speech activity and estimate normal vs sustained high-volume speech.
+- [x] Integrate YAMNet as a local auxiliary analyzer.
+- [x] Verify model loading and inference on the laptop; the latest report showed about 3.5 ms inference and zero dropped model frames.
+- [x] Compare available microphone input paths and retain Intel WASAPI as the default.
+- [x] Add a “return to dorm” hint after five continuous minutes of quiet.
+- [ ] When the roommate returns, verify real shouting detection and false alerts during quiet periods.
 
-**Acceptance criteria:** Stable local operation; no raw-audio recording, storage, or upload; YAMNet classification, microphone input quality, and CPU / RAM use validated on the actual laptop.
+**Acceptance criteria:** The local audio pipeline runs reliably; only numeric summaries and event times are retained; no audio is recorded or uploaded; the quiet timer resets when the detected acoustic state changes. Real shouting accuracy remains subject to dormitory validation.
 
-## Phase 1 — Dormitory YAMNet calibration and acoustic reliability
+## Phase 1 — Real dormitory use validation (waiting for roommate's return)
 
-- [ ] Compare Intel WASAPI, MME, DirectSound, and other available input paths; select the path with stable AC RMS, lower DC offset, and no clipping.
-- [ ] Verify whether the nearby roommate's loud shouting is associated with YAMNet Shout, Yell, or Screaming scores.
-- [ ] Check confusion between shouting and normal speech, singing, keyboard, mouse, desk knocks, game audio, and the laptop fan.
-- [ ] Measure inference time, RAM, and continuous-run stability on the i5-6300HQ laptop.
-- [ ] Combine observed YAMNet scores with VAD, speech duration, and relative sound level to design alert conditions.
-- [ ] Add low-confidence unknown handling, temporal smoothing, hysteresis, and alert cooldown.
+- [ ] Confirm that quiet, normal speech, and noisy states match actual room conditions.
+- [ ] Ensure a short pause does not trigger the “return to dorm” hint.
+- [ ] Confirm that five continuous quiet minutes trigger the hint.
+- [ ] Adjust only the thresholds shown to cause real false alerts or missed events.
 
-**Acceptance criteria:** Distinguish the nearby roommate's loud shouting from ordinary speech, keyboard, fan, and game audio in the real dormitory; measure false-positive and missed-event rates; maintain acceptable long-run CPU and RAM; clearly label model scores as uncalibrated until independently evaluated.
+**Acceptance criteria:** Sustained loud shouting is surfaced promptly; brief pauses do not trigger the return hint; long quiet periods produce the hint reliably; monitoring remains lightweight over long runs.
 
 ## Phase 2 — Optional dorm-specific model adaptation
 
