@@ -59,24 +59,23 @@
 
 **驗收標準：** 只輸出 occupied、no_presence_detected、unknown；不識別個人、不記錄舍友出入歷史；未檢測到人不等於確定空房。
 
-## Phase 4 — 手機遠端狀態與通知（PostgreSQL RPC 程式已建立，待部署）
+## Phase 4 — 手機遠端狀態查看（本機服務已加入，待隧道驗證）
 
-已選用上海 CloudBase 環境作為 HTTPS 中繼。筆記本與手機各自透過 HTTPS 呼叫 CloudBase PostgreSQL RPC，讀寫不同函數；整個流程不使用常駐雲函數。
+遠端查看使用 cpolar HTTP 隧道。DormMonitor 在筆記本本機提供唯讀狀態服務，手機透過 HTTPS 網址查看；整個流程不使用資料庫或雲端狀態同步服務。
 
-- [x] 建立 CloudBase 環境。
-- [x] 建立 PostgreSQL 狀態表與兩個受密鑰保護的 RPC 函數程式碼。
-- [x] 建立手機靜態狀態頁面。
-- [x] 本機監測程式加入背景狀態同步；只傳送狀態、安靜時長和時間戳。
-- [x] 使用分離的寫入密鑰與讀取密鑰。
-- [ ] 執行資料庫初始化工具並部署手機靜態頁。
-- [ ] 在本機建立私有 `cloud_config.json` 並驗證上傳。
-- [ ] 用手機移動數據打開狀態頁，驗證輪詢、離線判斷及 5 分鐘安靜提示。
-- [ ] 確認校園網規則允許此類 HTTPS 出站通信。
-- [ ] 再評估通知功能；目前先完成可靠的狀態查看。
+- [x] 建立僅綁定 `127.0.0.1:8765` 的本機 HTTP 服務。
+- [x] 提供受讀取碼保護的唯讀狀態 API。
+- [x] 啟動時生成 256-bit 隨機手機讀取碼，保存在被 Git 忽略的 `remote_key.txt`。
+- [x] 加入手機狀態頁，每 15 秒更新一次。
+- [x] 只返回監測狀態、安靜時長和時間戳。
+- [ ] 在 cpolar Web UI 建立 HTTP 隧道，映射本機埠 `8765)，域名使用免費隨機域名。
+- [ ] 使用 cpolar 提供的 HTTPS 網址從手機移動數據訪問。
+- [ ] 驗證監測停止、電腦關機、隧道中斷時的頁面提示。
+- [ ] 確認校園網政策允許此類外部訪問。
 
-**安全邊界：** 不開放筆記本入站端口，不使用端口映射、VPN 或內網穿透；不傳送音訊、波形、語音或舍友身份資料。
+**安全邊界：** 只映射 DormMonitor 專用的 `8765) 埠，絕不映射 cpolar 管理介面 `9200)、遠端桌面或其他本機服務。讀取 API 只提供狀態資料，不提供電腦控制功能。音訊始終留在本機。
 
-**驗收標準：** 雲端斷線時本機監測仍可工作；資料及憑證最小化；符合校園網規則。若政策不允許，就不啟用遠端同步。
+**驗收標準：** 手機可以在不同網絡下讀取即時狀態；讀取碼有效；本機聲音監測不受隧道中斷影響；整個功能符合校園網規則。
 
 ## 全階段資源原則
 
@@ -146,18 +145,23 @@ Tasks:
 
 **Acceptance criteria:** Output only occupied, no_presence_detected, or unknown. No personal identification or roommate movement history. No detection is not proof that the room is empty.
 
-## Phase 4 — Remote phone status and notifications
+## Phase 4 — Remote phone status (local service added; tunnel validation pending)
 
-The laptop uses the campus network, while the phone uses mobile data. If campus policy allows it, evaluate status sync through an external service that each device contacts independently over HTTPS.
+Remote access uses a cpolar HTTP tunnel. DormMonitor serves a read-only status endpoint on the laptop, and the phone views it through an HTTPS URL. No database or cloud status-sync service is needed.
 
-- [x] Choose CloudBase PostgreSQL HTTP RPC to avoid a continuously running cloud function.
-- [x] Add protected status-write and status-read database functions.
-- [x] Add a static mobile status page and local background sync.
-- [ ] Initialize the database and deploy the static page.
-- [ ] Verify phone polling, offline detection, and the five-minute quiet hint.
-- [ ] Confirm campus network policy allows outbound HTTPS requests.
+- [x] Add a local HTTP service bound only to `127.0.0.1:8765`.
+- [x] Protect the read-only status API with an access key.
+- [x] Generate a 256-bit random phone read key at startup and store it in Git-ignored `remote_key.txt`.
+- [x] Add a mobile status page that refreshes every 15 seconds.
+- [x] Return only the monitor state, quiet duration, and timestamp.
+- [ ] Create an HTTP tunnel in the cpolar Web UI pointing to local port `8765`, using a free random domain.
+- [ ] Open the cpolar HTTPS URL from the phone over mobile data.
+- [ ] Verify page behavior when monitoring stops, the laptop shuts down, or the tunnel disconnects.
+- [ ] Confirm campus network policy permits this type of external access.
 
-**Acceptance criteria:** Local monitoring works when the cloud is unavailable; data and credentials are minimized; campus network rules are respected. Disable remote sync if policy does not allow it.
+**Security boundary:** Expose only the dedicated DormMonitor service on port `8765`. Never expose the cpolar management interface on `9200`, Remote Desktop, or any other local service. The read API returns status only and cannot control the laptop. Audio remains local.
+
+**Acceptance criteria:** The phone can read live status from a separate network; the access key is enforced; local audio monitoring continues if the tunnel fails; and the setup complies with campus policy.
 
 ## Resource principles for all phases
 
