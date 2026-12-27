@@ -28,7 +28,7 @@ DormMonitor 的目的是幫助使用者了解宿舍環境是否適合工作，�
 3. 計算 RMS、peak、VAD 結果及 YAMNet 521 類聲音分類分數。
 4. 原始音訊窗口只在記憶體中短暫保留，供 VAD 與本機 YAMNet 推理使用；推理後不寫入檔案、不放入日誌。事件時間、分類分數和數值摘要只保留在本次程序的記憶體中。
 5. 使用者主動複製報告時，才將數值摘要與事件時間放入剪貼簿；程序關閉後不保留本機歷史檔案。
-6. 若未來啟用雲端，只傳送必要的分類狀態與時間戳。
+6. 啟用遠端查看後，只允許手機讀取狀態、安靜時長和時間戳；不向外傳送音訊或音訊分類細節。
 
 預設測試不錄音。任何例外測試若需要錄製樣本，必須另行取得涉及人員的明確同意，並設置清楚的保存和刪除期限。
 
@@ -54,39 +54,28 @@ DormMonitor 的目的是幫助使用者了解宿舍環境是否適合工作，�
 
 ## 6. 校園網與手機流量
 
-### 6.1 不是流量轉移
+### 6.1 連線方式
 
-電腦使用校園網，手機使用移動數據。兩台設備分別連接互聯網服務：
+宿舍電腦連校園網，手機使用 4G／5G。兩者不在同一個區域網路，因此使用 cpolar 建立一條受控的 HTTP 隧道：
 
-- 電腦主動發出 HTTPS 請求。
-- 手機主動發出 HTTPS 請求。
-- 外部服務交換少量狀態資料。
+- DormMonitor 在電腦本機啟動 HTTP 狀態服務，只監聽 `127.0.0.1:8765`。
+- cpolar 將外部 HTTPS 請求轉發到這個本機埠。
+- 手機打開隧道 HTTPS 網址，輸入本機生成的讀取碼，再讀取目前狀態。
+- 程式只返回監測狀態、安靜時長和時間戳。
 
-不使用手機熱點、不建立網絡橋接，也不把手機流量「轉」給電腦。HTTPS 請求只會消耗各自當前網絡的少量流量。
+不需要資料庫、雲端狀態同步函數、路由器端口映射或手機熱點。
 
-### 6.2 不代表校園網必然允許
+### 6.2 暴露範圍與安全
 
-普通 HTTPS 出站通信是常見網絡方式，但不能據此斷言學校不會限制或記錄連線。校園網的實際規則、出口策略與可訪問服務尚未核實。
+- cpolar 只應映射 `8765` 的 DormMonitor 狀態服務。絕不可映射 cpolar 管理介面 `9200`、Windows 遠端桌面或其他本機服務。
+- 狀態 API 使用本機生成的高強度讀取碼；讀取碼保存在根目錄 `remote_key.txt`，並由 Git 忽略。
+- API 為唯讀，只返回有限狀態欄位；不提供控制監測程式、讀取檔案或執行命令的接口。
+- 原始音訊與 YAMNet 推理始終留在本機；不錄音、不上傳音訊、波形、語音或說話者資料。
+- cpolar 會承載手機與電腦之間的隧道流量，因此狀態請求會經過其網絡服務；應使用 HTTPS 網址並妥善保管讀取碼。
 
-因此：
+### 6.3 校園網規則
 
-- 在確認校園網使用規則前，保持 Phase 0／Phase 1 離線本機模式。
-- 不打開入站端口，不提供外網直接連入筆記本的功能。
-- 不使用 VPN、端口映射、反向隧道或內網穿透。
-- 不繞過校園網登入、流量或安全管制。
-- 若校方規定不允許自動化外部通信，停用雲端同步。
-
-### 6.3 雲端資料最小化
-
-雲端方案確定後，預期只傳送：
-
-- 隨機設備識別碼（非學號、姓名或電腦名稱）。
-- 聲音狀態分類。
-- 可選的音量相對值。
-- 可選的存在狀態（僅在感測器獲准並部署後）。
-- 時間戳及設備在線狀態。
-
-不得傳送原始音訊、波形、文字轉錄或舍友身份資料。憑證放在本機環境變數或安全設定中，不提交到 Git。
+內網穿透會建立從外部訪問宿舍電腦本機服務的通道。使用前需要確認校園網規則是否允許這類連線。不得藉此規避校園網認證、安全策略或存取限制；若校方政策不允許，就停用 cpolar 隧道，繼續使用本機監測。
 
 ## 7. 決策紀錄
 
@@ -102,13 +91,13 @@ DormMonitor 的目的是幫助使用者了解宿舍環境是否適合工作，�
 
 理由：安靜不代表空房；有聲音也不代表有人。只有專門的存在感測器才能提供額外的佔用資訊，而且也有誤差。
 
-### DEC-004：先本機，後雲端
+### DEC-004：先本機，再開放單一狀態入口
 
-理由：校園網規則和外部服務可用性尚未確認。先確保離線本機功能可用，雲端只作可選擴展。
+理由：聲音分析始終在本機進行；遠端功能只提供經讀取碼保護的唯讀狀態頁。
 
-### DEC-005：只考慮普通 HTTPS 出站通信
+### DEC-005：只映射 DormMonitor 專用埠
 
-理由：不要求外部直接連入宿舍筆記本，也不需要調整校園網設備。此設計仍須服從校方規則，不代表獲得校方許可。
+理由：將暴露範圍限制在 `127.0.0.1:8765`，不公開管理介面、桌面或其他本機服務；仍須服從校方網絡規則。
 
 ---
 
@@ -138,7 +127,7 @@ Default workflow:
 3. RMS, peak, VAD output, and YAMNet 521-class sound-event scores are calculated.
 4. Short raw-audio windows remain only briefly in memory for VAD and local YAMNet inference. They are not written to files or logs; event timestamps, class scores, and numeric summaries remain only in the current process memory.
 5. The user must explicitly copy a report before numerical summaries and event timestamps are placed on the clipboard. No local history file remains after the process closes.
-6. If cloud sync is enabled in the future, only necessary state classifications and timestamps are sent.
+6. When remote access is enabled, the phone can read only the current state, quiet duration, and timestamp. Audio and detailed audio classifications are never sent.
 
 Default testing does not record audio. Any exceptional test that requires sample recordings needs separate explicit consent from everyone involved, along with a clear retention and deletion period.
 
@@ -164,39 +153,28 @@ If mmWave or PIR is added later:
 
 ## 6. Campus network and mobile data
 
-### 6.1 This is not traffic forwarding
+### 6.1 Connection method
 
-The laptop uses the campus network, while the phone uses mobile data. Each device independently connects to an internet service:
+The dormitory laptop uses the campus network; the phone uses 4G/5G. They are not on the same LAN, so cpolar provides a controlled HTTP tunnel:
 
-- The laptop sends outbound HTTPS requests.
-- The phone sends its own HTTPS requests.
-- An external service exchanges small status updates.
+- DormMonitor starts a local HTTP status service bound only to `127.0.0.1:8765`.
+- cpolar forwards external HTTPS requests to that local port.
+- The phone opens the tunnel's HTTPS URL, enters the locally generated read key, and retrieves the current status.
+- The service returns only the monitoring state, quiet duration, and timestamp.
 
-No phone hotspot or network bridge is used, and mobile data is not forwarded to the laptop. Each HTTPS request consumes a small amount of data on the network currently used by that device.
+No database, cloud status-sync function, router port forwarding, or phone hotspot is required.
 
-### 6.2 This does not guarantee campus-network permission
+### 6.2 Exposure and security boundary
 
-Outbound HTTPS is common, but that does not prove that a school will permit or refrain from logging a connection. The actual campus network rules, egress policies, and reachable services have not yet been verified.
+- cpolar should expose only the DormMonitor service on port `8765`. Never expose the cpolar management interface on `9200`, Windows Remote Desktop, or any other local service.
+- The status API requires a strong locally generated read key. It is stored in the repository root as `remote_key.txt` and ignored by Git.
+- The API is read-only and returns a small set of status fields. It cannot control the monitor, read files, or execute commands.
+- Raw audio and YAMNet inference remain local. No audio, waveform, speech, or speaker data is recorded or uploaded.
+- cpolar carries the tunnel traffic between the phone and laptop. Use the HTTPS URL and keep the read key private.
 
-Therefore:
+### 6.3 Campus network policy
 
-- Keep Phases 0 and 1 fully local and offline until campus network rules are confirmed.
-- Do not open inbound ports or allow direct external connections to the laptop.
-- Do not use VPNs, port forwarding, reverse tunnels, or tunneling.
-- Do not bypass campus login, traffic, or security controls.
-- Disable cloud sync if campus policy does not permit automated external communication.
-
-### 6.3 Cloud data minimization
-
-Once a cloud provider is selected, the intended payload contains only:
-
-- A random device identifier (not a student ID, name, or computer name).
-- Audio-state classification.
-- Optional relative audio level.
-- Optional occupancy state, only after an approved sensor is deployed.
-- Timestamp and device-online status.
-
-Never send raw audio, waveforms, transcripts, or roommate identity data. Store credentials in local environment variables or secure settings; never commit them to Git.
+An inbound tunnel makes a local laptop service reachable from outside the campus network. Confirm that campus policy permits this type of connection before enabling it. Do not use the tunnel to bypass campus authentication, security policies, or access restrictions. If campus policy does not allow it, disable the cpolar tunnel and continue using local monitoring.
 
 ## 7. Decision records
 
@@ -212,10 +190,10 @@ Reason: The project needs limited environmental state, not imagery. A camera wou
 
 Reason: Quiet does not mean empty, and sound does not prove someone is present. A dedicated presence sensor can provide an additional occupancy signal, but it can also be wrong.
 
-### DEC-004: Local first, cloud later
+### DEC-004: Local monitoring first, one remote status endpoint second
 
-Reason: Campus network rules and external-service availability have not been verified. Make offline local monitoring work first; cloud sync remains an optional extension.
+Reason: Audio analysis remains local; remote access exposes only a read-only status page protected by a local read key.
 
-### DEC-005: Consider outbound HTTPS only
+### DEC-005: Expose only the dedicated DormMonitor port
 
-Reason: The design does not require external devices to connect directly to the dormitory laptop or require changes to campus network equipment. This design must still comply with campus policy and does not imply campus approval.
+Reason: Limit exposure to `127.0.0.1:8765`; do not publish the management interface, desktop, or other local services. Campus network policy still applies.
