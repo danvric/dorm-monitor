@@ -40,7 +40,7 @@ The current prototype provides:
 - A short waveform, event maximum instantaneous peak and clipping sample count, plus CPU/RAM readings for the DormMonitor process.
 - Brief in-memory audio processing; only numerical summaries and event timestamps are retained in memory, with no audio files created.
 
-YAMNet is still being validated in the real dormitory environment and its scores are not yet calibrated for this room. Occupancy sensing, cloud sync, and phone notifications have not been implemented.
+YAMNet is still being validated in the real dormitory environment and its scores are not yet calibrated for this room. A local HTTP status service and mobile status page are now included; the cpolar tunnel and cross-network test remain to be configured. Occupancy sensing remains optional.
 
 ## Quick Start
 
@@ -90,7 +90,7 @@ Each timeline row has an **Actual sound** column. Double-click it to enter label
 | Phase 1 | Dormitory sound-class calibration, shouting detection, and false-positive control | In progress |
 | Phase 2 | Optional dorm-specific model adaptation | Depends on YAMNet field-test results |
 | Phase 3 | Optional human-presence sensor (for example, mmWave) | Planned; not required |
-| Phase 4 | Mobile status page and notifications | To be evaluated after campus network rules are checked |
+| Phase 4 | cpolar remote access and mobile status | Local service and page added; tunnel and cross-network test pending |
 
 Each phase must pass real-world testing before the next phase begins. Phase 0 now includes YAMNet shadow classification and microphone-interface diagnostics. Phase 1 will use real dormitory sounds to calibrate shouting detection, fan background, and false positives. Custom model adaptation is considered only if the pretrained model remains insufficient. Presence sensing and mobile access are separate modules. Model training will not run continuously on the laptop; normal monitoring uses low-resource CPU inference.
 
@@ -100,11 +100,12 @@ Each phase must pass real-world testing before the next phase begins. Phase 0 no
 - No cameras, speech transcription, speaker identification, or personal tracking.
 - Never record, store, or upload raw audio.
 - Monitoring and YAMNet inference run locally. Internet access is needed on first setup to install dependencies and download the model/labels; the monitoring process makes no network requests after setup.
-- Future remote sync may send only minimal status summaries over ordinary outbound HTTPS, and only after campus network rules are checked.
-- No port forwarding, VPN, or tunneling; do not bypass campus network controls.
+- Remote access is provided by a local HTTP service bound to 127.0.0.1:8765. A cpolar HTTP tunnel exposes only this dedicated read-only status endpoint; the phone uses HTTPS and a locally generated access key. Campus network rules must be checked before activation.
+- No router port forwarding, VPN, or network bridging. The cpolar tunnel is an intentional remote-access path and must be used only where campus policy permits.
 
 ## Documentation
 
+- [Remote Phone Access with cpolar](docs/REMOTE-ACCESS.md)
 - [System Architecture](docs/ARCHITECTURE.md)
 - [Sound Models and YAMNet Specification](docs/MODELS.md)
 - [Roadmap and Acceptance Criteria](docs/ROADMAP.md)
