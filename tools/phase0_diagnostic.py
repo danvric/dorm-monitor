@@ -10,7 +10,8 @@ import threading
 import time
 import tkinter as tk
 from collections import deque
-from cloud_sync import CloudSync
+from datetime import datetime, timezone
+from remote_server import RemoteStatusServer
 from tkinter import messagebox, ttk
 from typing import Any
 
@@ -962,6 +963,17 @@ class AudioMonitor:
                 totals[current_state] = totals.get(current_state, 0.0) + current_duration
             return current_state, current_duration, events, totals
 
+    def status_snapshot(self) -> tuple[str, float]:
+        now = time.monotonic()
+        with self._lock:
+            current_state = self._current_state
+            current_duration = 0.0
+            if self._current_event is not None:
+                current_duration = max(
+                    0.0, now - float(self._current_event["start_monotonic"])
+                )
+            return current_state, current_duration
+
     def stop(self) -> None:
         if self._stream is not None:
             try:
@@ -1107,7 +1119,8 @@ class DormMonitorApp:
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
         self.monitor = AudioMonitor()
-        self.cloud_sync = CloudSync()
+        self.remote_server = RemoteStatusServer(self._remote_status)
+        self.remote_server.start()
         self.resource_sampler = WindowsResourceSampler()
         self.selected_device_index: int | None = None
         self.selected_device_label = ""
@@ -1153,9 +1166,15 @@ class DormMonitorApp:
 
         ttk.Label(
             outer,
-            text="本機即時分析 · 不錄音 · 不保存音訊 · 不使用網絡",
+            text="本機即時分析 · 不錄音 · 不保存音訊 · 遠端僅提供授權狀態查詢",
             foreground="#245b45",
-        ).pack(anchor="w", pady=(4, 12))
+        ).pack(anchor="w", pady=(4, 4))
+        remote_text = (
+            f"手機服務：{self.remote_server.url}  |  讀取碼：{self.remote_server.key_path.name}"
+            if self.remote_server.running
+            else f"手機服務未啟動：{self.remote_server.error or '未知錯誤'}"
+        )
+        ttk.Label(outer, text=remote_text, foreground="#52616f").pack(anchor="w", pady=(0, 12))
 
         device_row = ttk.Frame(outer)
         device_row.pack(fill="x", pady=(0, 8))
@@ -1886,13 +1905,42 @@ class DormMonitorApp:
             return "無法判斷", "音訊分析不可用；請檢查麥克風和監測狀態。"
         return "正在分析", "正在建立背景基線並分析聲音狀態。"
 
+    def _remote_status(self) -> dict[str, Any]:
+        updated_at = datetime.now(timezone.utc).isoformat()
+        if not self.monitor.running:
+            return {
+                "monitoring": False,
+                "state": "unavailable",
+                "label": "監測未啟動",
+                "detail": "電腦程式在線；請在 DormMonitor 按下開始監測。",
+                "quiet_seconds": 0,
+                "updated_at": updated_at,
+            }
+
+        state, duration = self.monitor.status_snapshot()
+        state_key = {
+            "安靜": "quiet",
+            "一般人聲": "speech",
+            "高音量人聲（疑似喊叫）": "loud",
+            "其他噪音": "noise",
+            "分析不可用": "unavailable",
+        }.get(state, "unavailable")
+        label, detail = self._status_display(state, duration)
+        return {
+            "monitoring": True,
+            "state": state_key,
+            "label": label,
+            "detail": detail,
+            "quiet_seconds": round(duration, 1) if state == "安靜" else 0,
+            "updated_at": updated_at,
+        }
+
     def refresh_ui(self) -> None:
         now = time.monotonic()
 
         if self.monitor.running:
             metrics, samples, dropped = self.monitor.snapshot()
             state, state_duration, _events, _totals = self.monitor.event_snapshot()
-            self.cloud_sync.update(state, state_duration)
             display_state, display_detail = self._status_display(state, state_duration)
             self.state_var.set(display_state)
             sound_status, _sound_top, sound_ms, sound_dropped = self.monitor.sound_snapshot()
@@ -1913,19 +1961,14 @@ class DormMonitorApp:
             self.draw_waveform(samples)
             self._render_event_log()
 
-            cloud_state, cloud_error = self.cloud_sync.snapshot()
-            cloud_text = f"雲端：{cloud_state}"
-            if cloud_error:
-                cloud_text += f"（{cloud_error[:48]}）"
-
             if self.monitor.callback_warning:
                 self.status_var.set(
-                    f"狀態：監測中（提示：{self.monitor.callback_warning}） | {cloud_text}"
+                    f"狀態：監測中（提示：{self.monitor.callback_warning}）"
                 )
             elif dropped > 0:
-                self.status_var.set(f"狀態：監測中（系統曾丟棄音訊區塊） | {cloud_text}")
+                self.status_var.set("狀態：監測中（系統曾丟棄音訊區塊）")
             else:
-                self.status_var.set(f"狀態：自動監測中 | {cloud_text}")
+                self.status_var.set("狀態：自動監測中")
         else:
             self._render_event_log()
             sound_status, sound_top, sound_ms, sound_dropped = self.monitor.sound_snapshot()
@@ -1946,6 +1989,7 @@ class DormMonitorApp:
 
     def on_close(self) -> None:
         self.monitor.stop()
+        self.remote_server.stop()
         self.root.destroy()
 
 
