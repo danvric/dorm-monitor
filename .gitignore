@@ -13,6 +13,4 @@ Thumbs.db
 *.pcm
 .models/
 
-cloud_config.json
-
-web/config.js
+remote_key.txt
